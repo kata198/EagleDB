@@ -53,7 +53,10 @@ ALL_HEADERS=HashMap.h EagleTable.h EagleDB.h EagleDump.h eagle_hash.h EagleSet.h
 
 INCLUDED_FOREIGN_DEPS=xxhash jemalloc pthreadpool
 
-all: ${INCLUDED_FOREIGN_DEPS} ${ALL_TEST_EXECUTABLE} ${ALL_CLIENT_EXECUTABLE} ${ALL_SERVER_EXECUTABLE}
+
+all:
+	${MAKE} ${INCLUDED_FOREIGN_DEPS}
+	${MAKE} ${ALL_TEST_EXECUTABLE} ${ALL_CLIENT_EXECUTABLE} ${ALL_SERVER_EXECUTABLE}
 
 # gcc produces a faster executable in my testing
 CC?=gcc
@@ -153,14 +156,14 @@ test_hashmap.o: test_hashmap.c ${ALL_HEADERS}
 test_eagledb.o : test_eagledb.c ${ALL_HEADERS}
 	${CC} ${CFLAGS} -c test_eagledb.c -o test_eagledb.o
 
-${TEST_EAGLEDB_EXECUTABLE} : test_eagledb.o ${ALL_OBJECTS} ${ALL_HEADERS} ${STATIC_LIBS}
+${TEST_EAGLEDB_EXECUTABLE} : test_eagledb.o ${ALL_OBJECTS} ${ALL_HEADERS} ${STATIC_LIBS} ${INCLUDED_FOREIGN_DEPS}
 	${CC} ${CFLAGS} ${LDFLAGS} test_eagledb.o ${ALL_OBJECTS} ${STATIC_LIBS} -o ${TEST_EAGLEDB_EXECUTABLE}
 
 
 eagle_sql_cli.o : eagle_sql_cli.c ${ALL_HEADERS} EagleSQL.h
 	${CC} ${CFLAGS} -c eagle_sql_cli.c -Wno-unused-variable -o eagle_sql_cli.o
 
-${SQLCLIENT_EXECUTABLE} : eagle_sql_cli.o EagleFortunes.o EagleSQL.o EagleSQL_common.o ${ALL_OBJECTS} ${ALL_HEADERS} ${STATIC_LIBS}
+${SQLCLIENT_EXECUTABLE} : eagle_sql_cli.o EagleFortunes.o EagleSQL.o EagleSQL_common.o ${INCLUDED_FOREIGN_DEPS} ${ALL_OBJECTS} ${ALL_HEADERS} ${STATIC_LIBS}
 	${CC} ${CFLAGS} ${LDFLAGS} eagle_sql_cli.o -Wno-unused-variable EagleFortunes.o EagleSQL.o EagleSQL_common.o -l readline ${ALL_OBJECTS} ${STATIC_LIBS} -o ${SQLCLIENT_EXECUTABLE}
 
 psql_multi_cli.o : psql_multi_cli.c ${ALL_OBJECTS} ${ALL_HEADERS} EagleSQL.h
@@ -170,10 +173,10 @@ psql_multi_cli : psql_multi_cli.o ${ALL_OBJECTS} ${ALL_HEADERS} ${STATIC_LIBS}
 	${CC} ${CFLAGS} ${LDFLAGS} psql_multi_cli.o ${ALL_OBJECTS} ${STATIC_LIBS} -o psql_multi_cli
 
 
-sqlite3_multi_cli.o : sqlite3_multi_cli.c ${ALL_OBJECTS} ${ALL_HEADERS} EagleSQL.h
+sqlite3_multi_cli.o : sqlite3_multi_cli.c ${ALL_OBJECTS} ${ALL_HEADERS} ${INCLUDED_FOREIGN_DEPS} EagleSQL.h
 	${CC} ${CFLAGS} -c sqlite3_multi_cli.c -o sqlite3_multi_cli.o
 
-sqlite3_multi_cli : sqlite3_multi_cli.o ${ALL_OBJECTS} ${ALL_HEADERS} ${STATIC_LIBS}
+sqlite3_multi_cli : sqlite3_multi_cli.o ${ALL_OBJECTS} ${ALL_HEADERS} ${INCLUDED_FOREIGN_DEPS} ${STATIC_LIBS}
 	${CC} ${CFLAGS} ${LDFLAGS} sqlite3_multi_cli.o ${ALL_OBJECTS} ${STATIC_LIBS} -o sqlite3_multi_cli
 
 
@@ -198,14 +201,14 @@ EagleServer.o : EagleServer.h EagleServer_socket.o EagleSQL_common.o EagleServer
 EagleSQL.o : EagleSQL.h EagleSQL.c
 	${CC} ${CFLAGS} -c EagleSQL.c -o EagleSQL.o
 
-${SQLSERVER_EXECUTABLE} : ${ALL_OBJECTS} ${ALL_HEADERS} ${STATIC_LIBS} EagleServer.o EagleSQL_common.o EagleServer_socket.o EagleSQL.o EagleFortunes.o EagleServer.o
+${SQLSERVER_EXECUTABLE} : ${ALL_OBJECTS} ${ALL_HEADERS} ${STATIC_LIBS} ${INCLUDED_FOREIGN_DEPS} EagleServer.o EagleSQL_common.o EagleServer_socket.o EagleSQL.o EagleFortunes.o EagleServer.o
 	${CC} ${CFLAGS} ${LDFLAGS} EagleServer.o EagleSQL_common.o EagleServer_socket.o EagleSQL.o ${ALL_OBJECTS} ${STATIC_LIBS} EagleFortunes.o -o ${SQLSERVER_EXECUTABLE}
 
 
 EagleServer_Client.o: EagleServer_Client.c EagleSQL_common.o EagleSQL.o EagleServer_common.h
 	${CC} ${CFLAGS} -c EagleServer_Client.c -o EagleServer_Client.o
 
-${SQLSERVER_CLIENT_EXECUTABLE} : ${ALL_OBJECTS} ${ALL_HEADERS} ${STATIC_LIBS} EagleServer_Client.o
+${SQLSERVER_CLIENT_EXECUTABLE} : ${ALL_OBJECTS} ${ALL_HEADERS} ${STATIC_LIBS} ${INCLUDED_FOREIGN_DEPS} EagleServer_Client.o
 	${CC} ${CFLAGS} ${LDFLAGS} EagleServer_Client.o ${ALL_OBJECTS} ${STATIC_LIBS} EagleFortunes.o -o ${SQLSERVER_CLIENT_EXECUTABLE}
 
 EagleFilter.o: EagleFilter.c EagleFilter.h
