@@ -34,3 +34,7 @@ eagle_sql_server_client
 eagle_sql_server
 tests/*.sql
 **/.eaglecli-history
+dump_eagledb.db
+loaded_eagledb.db
+tests/test_databases/*.gz
+tests/test_databases/*.db
