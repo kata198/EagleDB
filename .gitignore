@@ -17,6 +17,7 @@ test_hashmap
 output*
 xxhash/
 jemalloc/
+pthreadpool/
 a.out
 p?
 p??
@@ -28,8 +29,8 @@ test_eaglesortedset
 output*
 sorted*
 sqdb*
-./eagle_sql_cli
-./eagle_sql_server_client
-./eagle_sql_server
+eagle_sql_cli
+eagle_sql_server_client
+eagle_sql_server
 tests/*.sql
 **/.eaglecli-history
