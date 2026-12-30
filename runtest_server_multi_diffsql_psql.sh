@@ -1,0 +1,81 @@
+#!/bin/bash
+
+if [ $# -lt 2 ];
+then
+    echo "Usage: $0 [for eagle].sql  [for psql ].sql" >&2
+    exit 1;
+else
+    TEST_SQL_FILE_EAGLE="$1"
+    TEST_SQL_FILE_PSQL="$2"
+fi
+
+NUM_THREADS=6
+
+echo "Pgsql:"
+
+do_pgsql() {
+
+    for i in `seq ${NUM_THREADS}`;
+    do
+        psql testdb < ${TEST_SQL_FILE_PSQL} > "output_pgsql_${i}" &
+    done
+    wait
+}
+
+time do_pgsql;
+
+sync;
+sleep 2;
+sync;
+sleep 2;
+
+echo;
+echo;
+echo "Eagle:"
+
+do_eagle() {
+    for i in `seq ${NUM_THREADS}`;
+    do
+        ./eagle_sql_server_client ${TEST_SQL_FILE_EAGLE} > "output_eagle_${i}" &
+    done
+    wait
+
+}
+ time do_eagle;
+
+rm -f output_eagle;
+rm -f output_pgsql;
+rm -f processed_pgsql;
+echo "Processing output..."
+for i in `seq ${NUM_THREADS}`;
+do
+    cat "output_eagle_${i}" >> output_eagle
+    cat "output_pgsql_${i}" | grep -v '^INSERT' > output_pgsql.tmp
+    ./process_psql_output.py output_pgsql.tmp >> processed_pgsql
+done
+
+echo;
+NUM_ROWS_EAGLE=$(wc -l output_eagle | awk {'print $1'})
+NUM_ROWS_PSQL=$(wc -l processed_pgsql | awk {'print $1'})
+
+echo "Eagle rows:    ${NUM_ROWS_EAGLE}"
+echo "Psql  rows:    ${NUM_ROWS_PSQL}"
+
+sort output_eagle > sorted_eagle
+sort processed_pgsql > sorted_pgsql
+
+DIFF_OUTPUT="$(diff -u sorted_eagle sorted_pgsql)"
+
+if [ -z "${DIFF_OUTPUT}" ];
+then
+    echo "Validated output is THE SAME";
+else
+    echo "Mismatched output. Press any key..."
+    read x;
+    echo "${DIFF_OUTPUT}";
+    echo;
+    echo "Eagle rows:    ${NUM_ROWS_EAGLE}"
+    echo "Psql  rows:    ${NUM_ROWS_PSQL}"
+fi
+
+echo
