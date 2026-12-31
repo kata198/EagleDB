@@ -62,6 +62,8 @@ all:
 CC?=gcc
 #CC?=clang
 
+#CC=clang
+
 export CC
 
 CFLAGS?=
@@ -133,16 +135,16 @@ ChainMap.o : ChainMap.c ChainMap.h
 	${CC} ${CFLAGS} -c ChainMap.c -o ChainMap.o
 
 ./jemalloc/lib/libjemalloc.a: jemalloc
-	cd jemalloc; export CC; sh -c "CFLAGS='${CFLAGS}' ${MAKE}"; cd ..
+	cd jemalloc; export CC; sh -c "CFLAGS='${CFLAGS}' make -j8"; cd ..
 
 ./xxhash/xxhash.o : xxhash
-	cd xxhash; export CC; sh -c "CFLAGS='${CFLAGS}' ${MAKE} xxhash.o"; cd ..
+	cd xxhash; export CC; sh -c "CFLAGS='${CFLAGS}' make -j8 xxhash.o"; cd ..
 
 ./pthreadpool/DataQueue.o: pthreadpool
-	cd pthreadpool; export CC; export CFLAGS; export LDFLAGS; sh -c "CFLAGS='${CFLAGS}' LDFLAGS='${LDFLAGS}' ${MAKE} DataQueue.o"; cd ..
+	cd pthreadpool; export CC; export CFLAGS; export LDFLAGS; sh -c "CFLAGS='${CFLAGS}' LDFLAGS='${LDFLAGS}' make -j4 DataQueue.o"; cd ..
 
 ./pthreadpool/ThreadPool.o: pthreadpool
-	cd pthreadpool; export CC; export CFLAGS; export LDFLAGS; sh -c "CFLAGS='${CFLAGS}' LDFLAGS='${LDFLAGS}' ${MAKE} ThreadPool.o"; cd ..
+	cd pthreadpool; export CC; export CFLAGS; export LDFLAGS; sh -c "CFLAGS='${CFLAGS}' LDFLAGS='${LDFLAGS}' make -j4 ThreadPool.o"; cd ..
 
 EagleTable.o : EagleTable.c HashMap.c HashMap.h EagleSchema.h
 	${CC} ${CFLAGS} -c EagleTable.c -o EagleTable.o
