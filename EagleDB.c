@@ -4413,6 +4413,33 @@ static size_t find_uint64_in_list(uint64_t needle, uint64_t *haystack, size_t nu
     return retIdx;
 }
 
+static uint32_t find_uint64_in_smallist(uint64_t needle, uint64_t *haystack, size_t numItems, bool *outDidFind)
+{
+    bool didFind = false;
+
+    uint32_t retIdx = 0;
+
+    for ( uint32_t idx=0 ; idx < numItems; idx++ )
+    {
+/*        itemResult = ! (haystack[idx] ^ needle );
+        didFind += itemResult;
+        retIdx  += itemResult * idx;
+
+        numItems *= ! didFind;
+*/
+        if ( haystack[idx] == needle)
+        {
+            didFind = true;
+            retIdx = idx;
+            break;
+        }
+    }
+
+    *outDidFind = didFind;
+
+    return retIdx;
+}
+
 static bool is_uint64_in_list1(uint64_t needle, uint64_t *haystack, size_t numItems)
 {
     size_t retIdx = 0;
@@ -4457,7 +4484,7 @@ static EagleSearchResult *_eagledb_calculate_multi_aggregate_results(EagleQueryC
 {
     char *aggregateDataBlock;
 
-    size_t numSelectComponents;
+    uint32_t numSelectComponents;
 
     numSelectComponents = EAGLE_QUERY_COMPONENT_LIST_SIZE(selectComponents);
 
@@ -5148,7 +5175,7 @@ static EagleTableRecord_Field *** _eagledb_rows_split_into_distinct_multi( Eagle
 }
 
 
-static bool _eagledb_sort_rows(EagleTable **allTables, uint64_t_list allTableFastHashesList, EagleTableRecord_Field **matchedRecords, size_t numMatchedRecords, EagleLimit_Info limitInfo, EagleSchema_Field_Type *selectComponentFieldTypes, size_t numSelectComponents, EagleTableFieldMap *tableFieldMap,
+static bool _eagledb_sort_rows(EagleTable **allTables, uint64_t_list allTableFastHashesList, EagleTableRecord_Field **matchedRecords, size_t numMatchedRecords, EagleLimit_Info limitInfo, EagleSchema_Field_Type *selectComponentFieldTypes, uint32_t numSelectComponents, EagleTableFieldMap *tableFieldMap,
                                                 uint64_t *componentAliases, EagleSortBy_Field_List *sortByFieldsList, size_t *outNumMatchedRecords )
 {
 
@@ -6314,13 +6341,13 @@ EagleSearchResult *eagledb_search_with_filters(EagleDB *eagleDB, sized_ptr_t tab
 
     get_time_ms( mainTimestamps[0] );
 
-    size_t numSelectComponents;
-    size_t totalSelectComponents;
+    uint32_t numSelectComponents;
+    uint32_t totalSelectComponents;
 
     numSelectComponents = EAGLE_QUERY_COMPONENT_LIST_SIZE(selectComponents);
 
 
-    size_t numTables;
+    uint32_t numTables;
 
     numTables = 1;
     if ( joins )
@@ -6344,7 +6371,7 @@ EagleSearchResult *eagledb_search_with_filters(EagleDB *eagleDB, sized_ptr_t tab
     allTables[0] = table;
 
 
-    for ( size_t i=1; i < numTables; i++ )
+    for ( uint32_t i=1; i < numTables; i++ )
     {
         uint64_t thisJoinUseTableFastHash;
 
@@ -6475,9 +6502,9 @@ EagleSearchResult *eagledb_search_with_filters(EagleDB *eagleDB, sized_ptr_t tab
                 useTableFastHash = hashedField.useTableFastHash;
 
                 bool foundIt;
-                size_t tableIdx;
+                uint32_t tableIdx;
 
-                tableIdx = find_uint64_in_list( useTableFastHash, allTableFastHashes, numTables, &foundIt );
+                tableIdx = find_uint64_in_smallist( useTableFastHash, allTableFastHashes, numTables, &foundIt );
 
                 if ( unlikely( !foundIt ) )
                 {
@@ -6555,9 +6582,9 @@ EagleSearchResult *eagledb_search_with_filters(EagleDB *eagleDB, sized_ptr_t tab
     // Since you can sort by leaf fields, there's really no validation here.. but pull out any aliases so they don't end up in the tablefieldmap
     if ( sortByFieldsList )
     {
-        size_t numSortFields = sortByFieldsList->numFields;
+        uint32_t numSortFields = (uint32_t )sortByFieldsList->numFields;
 
-        for ( size_t i=0; i < numSortFields; i++ )
+        for ( uint32_t i=0; i < numSortFields; i++ )
         {
             EagleSortBy_Field *thisSortFieldPtr;
 
@@ -6688,7 +6715,7 @@ EagleSearchResult *eagledb_search_with_filters(EagleDB *eagleDB, sized_ptr_t tab
 
         // Allocate to the max number of select components, and we will overwrite for each query
         uint64_t *fetchFieldNameFastHashesData = firstTableMapItem.fieldNameFastHashes;
-        size_t   *fillTheseFieldIdxs = firstTableMapItem.fillTheseFieldIdxs;
+        uint32_t *fillTheseFieldIdxs = firstTableMapItem.fillTheseFieldIdxs;
         fetchFieldNameFastHashes = uint64_t_list_create( firstTableMapItem.numFields, fetchFieldNameFastHashesData);
 
 
@@ -6921,7 +6948,7 @@ EagleSearchResult *eagledb_search_with_filters(EagleDB *eagleDB, sized_ptr_t tab
 
             size_t numPresortRemainingFieldNameFastHashes = 0;
 
-            for ( size_t i=0; i < numFetchFields; i++ )
+            for ( uint32_t i=0; i < numFetchFields; i++ )
             {
                 bool foundIt;
 

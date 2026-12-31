@@ -87,6 +87,7 @@ size_t find_uint64_in_aligned_list(uint64_t needle, uint64_t *haystack, size_t n
 #endif
 
 
+#if 0
 // TODO: Candidate to provide alternate AVX2 impl that searches up to 4 items at a time, match is the mask. Extract with & position
 static size_t find_uint64_in_list5(uint64_t needle, uint64_t *haystack, size_t numItems, bool *outDidFind)
 {
@@ -103,8 +104,25 @@ static size_t find_uint64_in_list5(uint64_t needle, uint64_t *haystack, size_t n
 
     return 0;
 }
+#endif
 
-EagleTableFieldMap *eagle_tablefield_map_create( size_t numTables )
+static uint32_t find_uint64_in_smalllist5(uint64_t needle, uint64_t *haystack, uint32_t numItems, bool *outDidFind)
+{
+    for ( uint32_t idx=0 ; idx < numItems; idx++ )
+    {
+        if ( haystack[idx] == needle )
+        {
+            *outDidFind = true;
+            return idx;
+        }
+    }
+
+    *outDidFind = false;
+
+    return 0;
+}
+
+EagleTableFieldMap *eagle_tablefield_map_create( uint32_t numTables )
 {
     EagleTableFieldMap *tableFieldMap;
 
@@ -150,7 +168,7 @@ void eagle_tablefield_map_destroy(EagleTableFieldMap *tableFieldMap)
 
 void eagle_tablefield_map_insert( EagleTableFieldMap *tableFieldMap, uint64_t tableNameFastHash, uint64_t fieldNameFastHash)
 {
-    size_t numTables;
+    uint32_t numTables;
 
     EagleTableFieldMap_Item *tableFieldLists;
 
@@ -159,23 +177,23 @@ void eagle_tablefield_map_insert( EagleTableFieldMap *tableFieldMap, uint64_t ta
 
     numTables = tableFieldMap->numTables;
 
-    size_t matchedIdx = 0;
+    uint32_t matchedIdx = 0;
     bool   foundExistingTable = false;
 
     if ( likely((numTables > 0 ) ) )
     {
-        matchedIdx = find_uint64_in_list5( tableNameFastHash, tableFieldMap->allTableFastHashes, numTables, &foundExistingTable );
+        matchedIdx = find_uint64_in_smalllist5( tableNameFastHash, tableFieldMap->allTableFastHashes, numTables, &foundExistingTable );
     }
 
     if ( ! foundExistingTable )
     {
-        size_t maxFields;
+        uint32_t maxFields;
         maxFields = 4; // only double, so always a multiple of 32 for AVX index
 
         tableFieldLists[numTables] = (EagleTableFieldMap_Item) { .tableNameFastHash = tableNameFastHash, .numFields=1, .maxFields=maxFields };
         // Both are part of the same allocation, so expansion can occur if need be
         tableFieldLists[numTables].fieldNameFastHashes = je_calloc( maxFields, sizeof(uint64_t));
-        tableFieldLists[numTables].fillTheseFieldIdxs  = je_calloc( maxFields, sizeof(size_t));
+        tableFieldLists[numTables].fillTheseFieldIdxs  = je_calloc( maxFields, sizeof(uint32_t)); // Always a multiple of 2, so no need to align to 64-bit
 
         tableFieldLists[numTables].fieldNameFastHashes[0] = fieldNameFastHash;
         tableFieldLists[numTables].fillTheseFieldIdxs[0] = tableFieldMap->totalNumComponents++;
@@ -191,22 +209,22 @@ void eagle_tablefield_map_insert( EagleTableFieldMap *tableFieldMap, uint64_t ta
 
         thisItemPtr = & tableFieldLists[ matchedIdx ];
 
-        size_t numFields;
+        uint32_t numFields;
 
         numFields = thisItemPtr->numFields;
 
         if ( unlikely(numFields + 1 > thisItemPtr->maxFields ) )
         {
-            size_t oldMaxFields = thisItemPtr->maxFields;
-            size_t newMaxFields;
+            uint32_t oldMaxFields = thisItemPtr->maxFields;
+            uint32_t newMaxFields;
 
             newMaxFields = thisItemPtr->maxFields << 1;
 
             thisItemPtr->fieldNameFastHashes = je_realloc( thisItemPtr->fieldNameFastHashes, sizeof(uint64_t) * newMaxFields  );
-            thisItemPtr->fillTheseFieldIdxs = je_realloc( thisItemPtr->fillTheseFieldIdxs, sizeof(size_t) * newMaxFields );
+            thisItemPtr->fillTheseFieldIdxs = je_realloc( thisItemPtr->fillTheseFieldIdxs, sizeof(uint32_t) * newMaxFields );
 
             memzero64( ((char*)thisItemPtr->fieldNameFastHashes) + sizeof(uint64_t) * oldMaxFields, sizeof(uint64_t) * (newMaxFields - oldMaxFields) );
-            memzero64( ((char*)thisItemPtr->fillTheseFieldIdxs) +  sizeof(size_t) * oldMaxFields, sizeof(size_t) * (newMaxFields - oldMaxFields) );
+            memzero64( ((char*)thisItemPtr->fillTheseFieldIdxs) +  sizeof(uint32_t) * oldMaxFields, sizeof(uint32_t) * (newMaxFields - oldMaxFields) ); // max is always a multiple of 2, so this aligns with 64
 
             thisItemPtr->maxFields = newMaxFields;
         }
@@ -224,7 +242,7 @@ void eagle_tablefield_map_insert( EagleTableFieldMap *tableFieldMap, uint64_t ta
 
 void eagle_tablefield_map_insert_unique( EagleTableFieldMap *tableFieldMap, uint64_t tableNameFastHash, uint64_t fieldNameFastHash)
 {
-    size_t numTables;
+    uint32_t numTables;
 
     EagleTableFieldMap_Item *tableFieldLists;
 
@@ -233,12 +251,12 @@ void eagle_tablefield_map_insert_unique( EagleTableFieldMap *tableFieldMap, uint
 
     numTables = tableFieldMap->numTables;
 
-    size_t matchedIdx = 0;
+    uint32_t matchedIdx = 0;
     bool   foundExistingTable = false;
 
     if ( likely((numTables > 0 ) ) )
     {
-        matchedIdx = find_uint64_in_list5( tableNameFastHash, tableFieldMap->allTableFastHashes, numTables, &foundExistingTable );
+        matchedIdx = find_uint64_in_smalllist5( tableNameFastHash, tableFieldMap->allTableFastHashes, numTables, &foundExistingTable );
     }
 
     if ( ! foundExistingTable )
@@ -249,7 +267,7 @@ void eagle_tablefield_map_insert_unique( EagleTableFieldMap *tableFieldMap, uint
         tableFieldLists[numTables] = (EagleTableFieldMap_Item) { .tableNameFastHash = tableNameFastHash, .numFields=1, .maxFields=maxFields };
         // Both are part of the same allocation, so expansion can occur if need be
         tableFieldLists[numTables].fieldNameFastHashes = je_calloc( maxFields,  sizeof(uint64_t) );
-        tableFieldLists[numTables].fillTheseFieldIdxs  = je_calloc( maxFields,  sizeof(size_t) );
+        tableFieldLists[numTables].fillTheseFieldIdxs  = je_calloc( maxFields,  sizeof(uint32_t) ); // max is always a multiple of 2, so this aligns
 
         tableFieldLists[numTables].fieldNameFastHashes[0] = fieldNameFastHash;
         tableFieldLists[numTables].fillTheseFieldIdxs[0] = tableFieldMap->totalNumComponents++;
@@ -267,7 +285,7 @@ void eagle_tablefield_map_insert_unique( EagleTableFieldMap *tableFieldMap, uint
 
         bool foundExistingField;
 
-        find_uint64_in_list5( fieldNameFastHash, thisItemPtr->fieldNameFastHashes, thisItemPtr->numFields, &foundExistingField );
+        find_uint64_in_smalllist5( fieldNameFastHash, thisItemPtr->fieldNameFastHashes, thisItemPtr->numFields, &foundExistingField );
         if ( foundExistingField )
             return;
 
@@ -278,16 +296,16 @@ void eagle_tablefield_map_insert_unique( EagleTableFieldMap *tableFieldMap, uint
 
         if ( unlikely(numFields + 1 > thisItemPtr->maxFields ) )
         {
-            size_t oldMaxFields = thisItemPtr->maxFields;
-            size_t newMaxFields;
+            uint32_t oldMaxFields = thisItemPtr->maxFields;
+            uint32_t  newMaxFields;
 
             newMaxFields = thisItemPtr->maxFields << 1;
 
             thisItemPtr->fieldNameFastHashes = je_realloc( thisItemPtr->fieldNameFastHashes, sizeof(uint64_t) * newMaxFields );
-            thisItemPtr->fillTheseFieldIdxs = je_realloc( thisItemPtr->fillTheseFieldIdxs, sizeof(size_t) * newMaxFields );
+            thisItemPtr->fillTheseFieldIdxs = je_realloc( thisItemPtr->fillTheseFieldIdxs, sizeof(uint32_t) * newMaxFields ); // Max is always a multiple of 2 for alignment 32->64
 
             memzero64( & thisItemPtr->fieldNameFastHashes[ oldMaxFields ], sizeof(uint64_t) * (newMaxFields - oldMaxFields) );
-            memzero64( & thisItemPtr->fillTheseFieldIdxs[ oldMaxFields ], sizeof(size_t) * (newMaxFields - oldMaxFields) );
+            memzero64( & thisItemPtr->fillTheseFieldIdxs[ oldMaxFields ], sizeof(uint32_t) * (newMaxFields - oldMaxFields) );
 
             thisItemPtr->maxFields = newMaxFields;
         }
@@ -315,11 +333,11 @@ EagleTableFieldMap_Item eagle_tablefield_map_get_all_for_table( EagleTableFieldM
 
     numTables = tableFieldMap->numTables;
 
-    size_t matchedIdx;
+    uint32_t matchedIdx;
     bool   foundExistingTable;
 
     // Assume this is always true
-    matchedIdx = find_uint64_in_list5( tableNameFastHash, tableFieldMap->allTableFastHashes, numTables, &foundExistingTable );
+    matchedIdx = find_uint64_in_smalllist5( tableNameFastHash, tableFieldMap->allTableFastHashes, numTables, &foundExistingTable );
 
     if ( likely( foundExistingTable ) )
         return tableFieldLists[ matchedIdx ];
@@ -331,7 +349,7 @@ EagleTableFieldMap_Item eagle_tablefield_map_get_all_for_table( EagleTableFieldM
 
 void      eagle_tablefield_map_union_unique( EagleTableFieldMap *destMap, EagleTableFieldMap *sourceMap )
 {
-    size_t numSourceTables;
+    uint32_t numSourceTables;
 
     EagleTableFieldMap_Item *tableFieldLists;
 
@@ -340,7 +358,7 @@ void      eagle_tablefield_map_union_unique( EagleTableFieldMap *destMap, EagleT
 
     numSourceTables = sourceMap->numTables;
 
-    for ( size_t tableNum=0; tableNum < numSourceTables; tableNum++ )
+    for ( uint32_t tableNum=0; tableNum < numSourceTables; tableNum++ )
     {
         EagleTableFieldMap_Item tableItem;
 
@@ -348,7 +366,7 @@ void      eagle_tablefield_map_union_unique( EagleTableFieldMap *destMap, EagleT
 
         uint64_t tableNameFastHash;
         uint64_t *fieldNameFastHashes;
-        size_t   numFields;
+        uint32_t numFields;
 
         tableNameFastHash  = tableItem.tableNameFastHash;
 
@@ -356,7 +374,7 @@ void      eagle_tablefield_map_union_unique( EagleTableFieldMap *destMap, EagleT
 
         numFields  = tableItem.numFields;
 
-        for ( size_t fieldNum=0; fieldNum < numFields; fieldNum++ )
+        for ( uint32_t fieldNum=0; fieldNum < numFields; fieldNum++ )
         {
             eagle_tablefield_map_insert_unique( destMap, tableNameFastHash, fieldNameFastHashes[fieldNum] );
         }
@@ -364,7 +382,7 @@ void      eagle_tablefield_map_union_unique( EagleTableFieldMap *destMap, EagleT
     }
 }
 
-size_t eagle_tablefield_map_find_field_fill_idx( EagleTableFieldMap *tableFieldMap, uint64_t tableNameFastHash, uint64_t fieldNameFastHash, bool *outFoundIt )
+uint32_t eagle_tablefield_map_find_field_fill_idx( EagleTableFieldMap *tableFieldMap, uint64_t tableNameFastHash, uint64_t fieldNameFastHash, bool *outFoundIt )
 {
     EagleTableFieldMap_Item tableItem;
 
@@ -374,12 +392,12 @@ size_t eagle_tablefield_map_find_field_fill_idx( EagleTableFieldMap *tableFieldM
 
 }
 
-size_t eagle_tablefield_map_item_find_field_fill_idx( EagleTableFieldMap_Item tableFieldMapItem, uint64_t fieldNameFastHash, bool *outFoundIt )
+uint32_t eagle_tablefield_map_item_find_field_fill_idx( EagleTableFieldMap_Item tableFieldMapItem, uint64_t fieldNameFastHash, bool *outFoundIt )
 {
-    size_t fieldFillIdx;
+    uint32_t fieldFillIdx;
 
     //fieldFillIdx = find_uint64_in_aligned_list( fieldNameFastHash, tableFieldMapItem.fieldNameFastHashes, tableFieldMapItem.maxFields, outFoundIt );
-    fieldFillIdx = find_uint64_in_list5 ( fieldNameFastHash, tableFieldMapItem.fieldNameFastHashes, tableFieldMapItem.numFields, outFoundIt );
+    fieldFillIdx = find_uint64_in_smalllist5 ( fieldNameFastHash, tableFieldMapItem.fieldNameFastHashes, tableFieldMapItem.numFields, outFoundIt );
 
     return tableFieldMapItem.fillTheseFieldIdxs[ fieldFillIdx ];
 

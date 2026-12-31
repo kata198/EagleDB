@@ -39,9 +39,9 @@ typedef struct
 
 typedef struct
 {
-    size_t numFields;
-
     EagleSortBy_Field *fields;
+
+    size_t numFields; // Keep at 64-bit for alignment reasons
 
 } EagleSortBy_Field_List;
 

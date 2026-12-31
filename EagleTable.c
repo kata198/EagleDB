@@ -75,7 +75,7 @@ void eagletable_record_destroy_itemsonly(EagleTableRecord *record);
 size_t find_uint64_in_list2(uint64_t needle, uint64_t *haystack, size_t numItems, bool *outDidFind);
 
 
-uint32_t find_smallidx_uint64_in_list2(uint64_t needle, uint64_t *haystack, uint32_t numItems, bool *outDidFind);
+uint32_t find_uint64_in_smallist2(uint64_t needle, uint64_t *haystack, uint32_t numItems, bool *outDidFind);
 
 
 static EagleTable_Locks eagletable_locks_create(void)
@@ -2267,7 +2267,7 @@ EagleTableRecord_Field *eagletable_load_one_field_by_record_ids(EagleTable *tabl
 
         uint64_t *fieldNameFastHashPositions;
 
-        size_t matchedIdx;
+        uint32_t matchedIdx;
 
 
         fieldsPtr = allRecordFields[thisRecordIdx];
@@ -2285,7 +2285,7 @@ EagleTableRecord_Field *eagletable_load_one_field_by_record_ids(EagleTable *tabl
         // Match requested fields to record fields
         bool foundIt;
 
-        matchedIdx = find_uint64_in_list2( fastHashFieldName, fieldNameFastHashPositions, fields.numItems, &foundIt );
+        matchedIdx = find_uint64_in_smallist2( fastHashFieldName, fieldNameFastHashPositions, fields.numItems, &foundIt );
 
         EagleTableRecord_Field *matchedFieldPtr;
 
@@ -2363,7 +2363,7 @@ NumericValue64 *eagletable_load_and_convert_one_field_by_record_ids(EagleTable *
 
         uint32_t matchedIdx;
 
-        matchedIdx = find_smallidx_uint64_in_list2( fastHashFieldName, record->fieldNameFastHashPositions, HASHED_SIZED_PTR_LIST_SIZE(record->fields), &foundIt );
+        matchedIdx = find_uint64_in_smallist2( fastHashFieldName, record->fieldNameFastHashPositions, HASHED_SIZED_PTR_LIST_SIZE(record->fields), &foundIt );
 
         if ( unlikely( ! foundIt ) )
         {
@@ -2508,7 +2508,7 @@ size_t find_uint64_in_list2(uint64_t needle, uint64_t *haystack, size_t numItems
     return 0;
 }
 
-uint32_t find_smallidx_uint64_in_list2(uint64_t needle, uint64_t *haystack, uint32_t numItems, bool *outDidFind)
+uint32_t find_uint64_in_smallist2(uint64_t needle, uint64_t *haystack, uint32_t numItems, bool *outDidFind)
 {
     for ( uint32_t idx=0 ; idx < numItems; idx++ )
     {
@@ -2525,7 +2525,7 @@ uint32_t find_smallidx_uint64_in_list2(uint64_t needle, uint64_t *haystack, uint
 }
 #endif
 
-EagleSearchResult *eagletable_load_fielddata_by_record_ids(EagleTable *table, const record_id_t_list recordIds, uint64_t_list fastHashFieldNames, size_t *fillTheseFieldIdxs, EagleSearchResult *searchResult, size_t *outNumRecordsFetched)
+EagleSearchResult *eagletable_load_fielddata_by_record_ids(EagleTable *table, const record_id_t_list recordIds, uint64_t_list fastHashFieldNames, uint32_t *fillTheseFieldIdxs, EagleSearchResult *searchResult, size_t *outNumRecordsFetched)
 {
 
 #if 0
@@ -2580,9 +2580,9 @@ EagleSearchResult *eagletable_load_fielddata_by_record_ids(EagleTable *table, co
     numCols = searchResult->numCols;
 
 
-    size_t lastMatchedFieldIndexes[numFetchFields];
+    uint32_t lastMatchedFieldIndexes[numFetchFields];
 
-    memset(lastMatchedFieldIndexes, 0x0, sizeof(size_t) * numFetchFields);
+    memset(lastMatchedFieldIndexes, 0x0, sizeof(uint32_t) * numFetchFields);
 
 
     //size_t totalSize = 0;
@@ -2692,9 +2692,9 @@ EagleSearchResult *eagletable_load_fielddata_by_record_ids(EagleTable *table, co
         {
             bool foundIt;
 
-            size_t fieldFillIdx = fillTheseFieldIdxs[ fetchFieldIdx ];
+            uint32_t fieldFillIdx = fillTheseFieldIdxs[ fetchFieldIdx ];
 
-            size_t matchedIdx;
+            uint32_t matchedIdx;
 
             uint64_t thisFetchFieldFastHash;
 
@@ -2708,7 +2708,7 @@ EagleSearchResult *eagletable_load_fielddata_by_record_ids(EagleTable *table, co
             }
             else
             {
-                matchedIdx = find_uint64_in_list2( thisFetchFieldFastHash, fieldNameFastHashPositions, fields.numItems, &foundIt );
+                matchedIdx = find_uint64_in_smallist2( thisFetchFieldFastHash, fieldNameFastHashPositions, fields.numItems, &foundIt );
                 lastMatchedFieldIndexes[ fetchFieldIdx ] = matchedIdx;
             }
 
@@ -2822,7 +2822,7 @@ EagleSearchResult *eagletable_load_fielddata_by_record_ids(EagleTable *table, co
 #endif
 }
 
-EagleSearchResult *eagletable_load_fielddata_by_record_ids_strip_nulls(EagleTable *table, record_id_t_list *recordIdsPtr, uint64_t_list fastHashFieldNames, size_t *fillTheseFieldIdxs, EagleSearchResult *searchResult, size_t *outNumRecordsFetched)
+EagleSearchResult *eagletable_load_fielddata_by_record_ids_strip_nulls(EagleTable *table, record_id_t_list *recordIdsPtr, uint64_t_list fastHashFieldNames, uint32_t *fillTheseFieldIdxs, EagleSearchResult *searchResult, size_t *outNumRecordsFetched)
 {
 
     record_id_t_list recordIds;
@@ -2873,9 +2873,9 @@ EagleSearchResult *eagletable_load_fielddata_by_record_ids_strip_nulls(EagleTabl
     numCols = searchResult->numCols;
 
 
-    size_t lastMatchedFieldIndexes[numFetchFields];
+    uint32_t lastMatchedFieldIndexes[numFetchFields];
 
-    memset(lastMatchedFieldIndexes, 0x0, sizeof(size_t) * numFetchFields);
+    memset(lastMatchedFieldIndexes, 0x0, sizeof(uint32_t) * numFetchFields);
 
 
     //size_t totalSize = 0;
@@ -2973,9 +2973,9 @@ EagleSearchResult *eagletable_load_fielddata_by_record_ids_strip_nulls(EagleTabl
         {
             bool foundIt;
 
-            size_t fieldFillIdx = fillTheseFieldIdxs[ fetchFieldIdx ];
+            uint32_t fieldFillIdx = fillTheseFieldIdxs[ fetchFieldIdx ];
 
-            size_t matchedIdx;
+            uint32_t matchedIdx;
 
             uint64_t thisFetchFieldFastHash;
 
@@ -2989,7 +2989,7 @@ EagleSearchResult *eagletable_load_fielddata_by_record_ids_strip_nulls(EagleTabl
             }
             else
             {
-                matchedIdx = find_uint64_in_list2( thisFetchFieldFastHash, fieldNameFastHashPositions, fields.numItems, &foundIt );
+                matchedIdx = find_uint64_in_smallist2( thisFetchFieldFastHash, fieldNameFastHashPositions, fields.numItems, &foundIt );
                 lastMatchedFieldIndexes[ fetchFieldIdx ] = matchedIdx;
             }
 
@@ -3029,7 +3029,7 @@ EagleSearchResult *eagletable_load_fielddata_by_record_ids_strip_nulls(EagleTabl
 }
 
 // TODO: unused optimized function to get aggregates directly instead of row data intermediary. fix function
-EagleSearchResult *eagletable_load_aggregates_by_record_ids(EagleTable *table, const record_id_t_list recordIds, uint64_t_list fastHashFieldNames, EagleQueryComponent_Field_AggregateType *aggregateTypes, size_t numRealSelectComponents, size_t *fillTheseFieldIdxs, EagleSearchResult *searchResult, size_t *outNumRecordsFetched)
+EagleSearchResult *eagletable_load_aggregates_by_record_ids(EagleTable *table, const record_id_t_list recordIds, uint64_t_list fastHashFieldNames, EagleQueryComponent_Field_AggregateType *aggregateTypes, size_t numRealSelectComponents, uint32_t *fillTheseFieldIdxs, EagleSearchResult *searchResult, size_t *outNumRecordsFetched)
 {
 
     size_t numRecordIds;
@@ -3103,7 +3103,7 @@ EagleSearchResult *eagletable_load_aggregates_by_record_ids(EagleTable *table, c
     for ( size_t fetchFieldIdx=0; fetchFieldIdx < numFetchFields; fetchFieldIdx++ )
     {
         EagleQueryComponent_Field_AggregateType aggregateType;
-        size_t fieldFillIdx = fillTheseFieldIdxs[ fetchFieldIdx ];
+        uint32_t fieldFillIdx = fillTheseFieldIdxs[ fetchFieldIdx ];
 
 //        aggregateType = aggregateTypes[ fetchFieldIdx ];
 
@@ -3174,13 +3174,13 @@ EagleSearchResult *eagletable_load_aggregates_by_record_ids(EagleTable *table, c
         {
             bool foundIt;
 
-            size_t fieldFillIdx = fillTheseFieldIdxs[ fetchFieldIdx ];
+            uint32_t fieldFillIdx = fillTheseFieldIdxs[ fetchFieldIdx ];
 
-            size_t matchedIdx;
+            uint32_t matchedIdx;
 
             uint64_t thisFetchFieldFastHash = U64_LIST_ITEM(fastHashFieldNames, fetchFieldIdx);
 
-            matchedIdx = find_uint64_in_list2( thisFetchFieldFastHash, fieldNameFastHashPositions, fields.numItems, &foundIt );
+            matchedIdx = find_uint64_in_smallist2( thisFetchFieldFastHash, fieldNameFastHashPositions, fields.numItems, &foundIt );
 
             EagleTableRecord_Field *matchedFieldPtr;
 
@@ -3257,10 +3257,10 @@ EagleSearchResult *eagletable_load_aggregates_by_record_ids(EagleTable *table, c
 
     je_free(allRecordFields);
 
-    for ( size_t fetchFieldIdx=0; fetchFieldIdx < numFetchFields; fetchFieldIdx++ )
+    for ( uint32_t fetchFieldIdx=0; fetchFieldIdx < numFetchFields; fetchFieldIdx++ )
     {
         EagleQueryComponent_Field_AggregateType aggregateType;
-        size_t fieldFillIdx = fillTheseFieldIdxs[ fetchFieldIdx ];
+        uint32_t fieldFillIdx = fillTheseFieldIdxs[ fetchFieldIdx ];
 
         aggregateType = aggregateTypes[ fetchFieldIdx ];
         if ( aggregateType == EAGLE_QUERY_COMPONENT_FIELD_COUNT && U64_LIST_ITEM( fastHashFieldNames, fetchFieldIdx ) == PRECALC_FAST_HASH_STAR )
@@ -3322,7 +3322,7 @@ typedef struct
     MultiHashMap *groupRowMap;
     uint64_t_list fastHashFieldNames;
     EagleQueryComponent_Field_AggregateType *aggregateTypes;
-    size_t *fillTheseFieldIdxs;
+    uint32_t *fillTheseFieldIdxs;
     EagleQueryComponent_List groupByComponents;
     uint64_t *componentAliases;
     EagleSearchResult *searchResult;
@@ -3338,7 +3338,7 @@ static _GroupRowData * _eagletable_update_or_create_grouprowdata_by_fields( Upda
     MultiHashMap *groupRowMap = commonArgs->groupRowMap;
     uint64_t_list fastHashFieldNames = commonArgs->fastHashFieldNames;
     EagleQueryComponent_Field_AggregateType *aggregateTypes = commonArgs->aggregateTypes;
-    size_t *fillTheseFieldIdxs = commonArgs->fillTheseFieldIdxs;
+    uint32_t *fillTheseFieldIdxs = commonArgs->fillTheseFieldIdxs;
     EagleQueryComponent_List groupByComponents = commonArgs->groupByComponents;
     uint64_t *componentAliases= commonArgs->componentAliases;
     EagleSearchResult *searchResult = commonArgs->searchResult;
@@ -3364,7 +3364,7 @@ static _GroupRowData * _eagletable_update_or_create_grouprowdata_by_fields( Upda
     for ( uint32_t groupFieldIdx = 0; groupFieldIdx < numGroupByComponents; groupFieldIdx++ )
     {
 
-        size_t matchedIdx;
+        uint32_t matchedIdx;
 
         Multi64Hashes *thisKeyComponentHashPtr;
 
@@ -3391,7 +3391,7 @@ static _GroupRowData * _eagletable_update_or_create_grouprowdata_by_fields( Upda
         }
 
 
-        matchedIdx = find_uint64_in_list2( thisGroupFieldNameFastHash, fieldNameFastHashPositions, fields.numItems, &foundIt );
+        matchedIdx = find_uint64_in_smallist2( thisGroupFieldNameFastHash, fieldNameFastHashPositions, fields.numItems, &foundIt );
 
 
         if ( unlikely( ! foundIt ) )
@@ -3431,18 +3431,18 @@ static _GroupRowData * _eagletable_update_or_create_grouprowdata_by_fields( Upda
         commonArgs->totalGroupRows += 1;
 
 
-        for ( size_t fetchFieldIdx = 0; fetchFieldIdx < numFetchFields; fetchFieldIdx++ )
+        for ( uint32_t fetchFieldIdx = 0; fetchFieldIdx < numFetchFields; fetchFieldIdx++ )
         {
 
             _GroupRowData_Value *thisGroupDataValuePtr;
 
             thisGroupDataValuePtr = & matchedGroupRowData->values[ fetchFieldIdx ];
 
-            size_t matchedIdx;
+            uint32_t matchedIdx;
 
             uint64_t thisFetchFieldFastHash = U64_LIST_ITEM(fastHashFieldNames, fetchFieldIdx);
 
-            matchedIdx = find_uint64_in_list2( thisFetchFieldFastHash, fieldNameFastHashPositions, fields.numItems, &foundIt );
+            matchedIdx = find_uint64_in_smallist2( thisFetchFieldFastHash, fieldNameFastHashPositions, fields.numItems, &foundIt );
 
             if ( ! foundIt )
                 matchedField = TABLE_RECORD_FIELD_NULL;
@@ -3501,7 +3501,7 @@ static _GroupRowData * _eagletable_update_or_create_grouprowdata_by_fields( Upda
                 case EAGLE_QUERY_COMPONENT_FIELD_NORMAL:
                 {
                     // We are filling in the group by key values into the record
-                    size_t fieldFillIdx = fillTheseFieldIdxs[ fetchFieldIdx ];
+                    uint32_t fieldFillIdx = fillTheseFieldIdxs[ fetchFieldIdx ];
 
                     newRow[ fieldFillIdx ] = matchedField;
 
@@ -3539,18 +3539,18 @@ static _GroupRowData * _eagletable_update_or_create_grouprowdata_by_fields( Upda
 
         EagleTableRecord_Field matchedField;
 
-        for ( size_t fetchFieldIdx = 0; fetchFieldIdx < numFetchFields; fetchFieldIdx++ )
+        for ( uint32_t fetchFieldIdx = 0; fetchFieldIdx < numFetchFields; fetchFieldIdx++ )
         {
 
             _GroupRowData_Value *thisGroupDataValuePtr;
 
             thisGroupDataValuePtr = & matchedGroupRowData->values[ fetchFieldIdx ];
 
-            size_t matchedIdx;
+            uint32_t matchedIdx;
 
             uint64_t thisFetchFieldFastHash = U64_LIST_ITEM(fastHashFieldNames, fetchFieldIdx);
 
-            matchedIdx = find_uint64_in_list2( thisFetchFieldFastHash, fieldNameFastHashPositions, fields.numItems, &foundIt );
+            matchedIdx = find_uint64_in_smallist2( thisFetchFieldFastHash, fieldNameFastHashPositions, fields.numItems, &foundIt );
 
             EagleTableRecord_Field *matchedFieldPtr;
 
@@ -3661,7 +3661,7 @@ static _GroupRowData * _eagletable_update_or_create_grouprowdata_by_fields( Upda
 
 
 // TODO: unused optimized function to get aggregates directly instead of row data intermediary. fix function
-EagleSearchResult *eagletable_load_aggregates_and_groups_by_record_ids(EagleTable *table, const record_id_t_list recordIds, uint64_t_list fastHashFieldNames, EagleQueryComponent_Field_AggregateType *aggregateTypes, size_t *fillTheseFieldIdxs, EagleQueryComponent_List groupByComponents, uint64_t *componentAliases, EagleSearchResult *searchResult, size_t *outNumRecordsFetched)
+EagleSearchResult *eagletable_load_aggregates_and_groups_by_record_ids(EagleTable *table, const record_id_t_list recordIds, uint64_t_list fastHashFieldNames, EagleQueryComponent_Field_AggregateType *aggregateTypes, uint32_t *fillTheseFieldIdxs, EagleQueryComponent_List groupByComponents, uint64_t *componentAliases, EagleSearchResult *searchResult, size_t *outNumRecordsFetched)
 {
 
     size_t numRecordIds;
@@ -3759,10 +3759,10 @@ EagleSearchResult *eagletable_load_aggregates_and_groups_by_record_ids(EagleTabl
 
         thisResultRow = thisGroupRowData->row;
 
-        for ( size_t fetchFieldIdx=0; fetchFieldIdx < numFetchFields; fetchFieldIdx++ )
+        for ( uint32_t fetchFieldIdx=0; fetchFieldIdx < numFetchFields; fetchFieldIdx++ )
         {
             EagleQueryComponent_Field_AggregateType aggregateType;
-            size_t fieldFillIdx = fillTheseFieldIdxs[ fetchFieldIdx ];
+            uint32_t fieldFillIdx = fillTheseFieldIdxs[ fetchFieldIdx ];
 
             aggregateType = aggregateTypes[ fetchFieldIdx ];
 
@@ -3849,7 +3849,7 @@ EagleSearchResult *eagletable_load_aggregates_and_groups_by_record_ids(EagleTabl
 }
 
 // Backfill field data
-EagleSearchResult *eagletable_backfill_fielddata_by_record_id(EagleTable *table, record_id_t recordId, size_t *fillTheseResultRows, size_t numRowsToFill, uint64_t_list fastHashFieldNames, size_t *fillTheseFieldIdxs, EagleSearchResult *searchResult)
+EagleSearchResult *eagletable_backfill_fielddata_by_record_id(EagleTable *table, record_id_t recordId, size_t *fillTheseResultRows, size_t numRowsToFill, uint64_t_list fastHashFieldNames, uint32_t *fillTheseFieldIdxs, EagleSearchResult *searchResult)
 {
 
     size_t numFetchFields;
@@ -3891,7 +3891,7 @@ EagleSearchResult *eagletable_backfill_fielddata_by_record_id(EagleTable *table,
 
         foundIt = false;
 
-        size_t fieldFillIdx = fillTheseFieldIdxs[ fetchFieldIdx ];
+        uint32_t fieldFillIdx = fillTheseFieldIdxs[ fetchFieldIdx ];
 
         uint32_t recordFieldIdx;
 
@@ -4025,7 +4025,7 @@ EagleTableRecord eagletable_record_recreate_with_new_fields( EagleTableRecord *o
 
     size_t fieldOrder[ numOldFields ];
 
-    for ( size_t i=0; i < numOldFields; i++ )
+    for ( uint32_t i=0; i < numOldFields; i++ )
     {
         fieldOrder[i] = i;
     }
@@ -4082,7 +4082,7 @@ EagleTableRecord eagletable_record_recreate_with_new_fields( EagleTableRecord *o
         );
 
 
-        for ( size_t constantFieldNameIdx = 0; constantFieldNameIdx < numConstantFieldNameFastHashes; constantFieldNameIdx++ )
+        for ( uint32_t constantFieldNameIdx = 0; constantFieldNameIdx < numConstantFieldNameFastHashes; constantFieldNameIdx++ )
         {
             uint64_t thisConstantFieldNameFastHash;
 
@@ -4167,7 +4167,7 @@ EagleTableRecord eagletable_record_recreate_with_new_fields( EagleTableRecord *o
         );
 
 
-        for ( size_t calculationFieldNameIdx = 0; calculationFieldNameIdx < numCalculationFieldNameFastHashes; calculationFieldNameIdx++ )
+        for ( uint32_t calculationFieldNameIdx = 0; calculationFieldNameIdx < numCalculationFieldNameFastHashes; calculationFieldNameIdx++ )
         {
             uint64_t thisCalculationFieldNameFastHash;
 
@@ -4203,7 +4203,7 @@ EagleTableRecord eagletable_record_recreate_with_new_fields( EagleTableRecord *o
             curRecordFieldIdx = calculationFieldToExistingFieldIdxs[ calculationFieldNameIdx ];
 
 
-            for ( size_t refFieldIdx = 0; refFieldIdx < thisCalculationComponent.numReferencedFields; refFieldIdx ++ )
+            for ( uint32_t refFieldIdx = 0; refFieldIdx < thisCalculationComponent.numReferencedFields; refFieldIdx ++ )
             {
                 EagleQueryComponent_Field_Hashed *refedFieldPtr;
 
@@ -4405,7 +4405,7 @@ EagleTableRecord eagletable_record_recreate_with_new_fields( EagleTableRecord *o
         );
 
 
-        for ( size_t fieldCopyFieldNameIdx = 0; fieldCopyFieldNameIdx < numFieldCopyFieldNameFastHashes; fieldCopyFieldNameIdx++ )
+        for ( uint32_t fieldCopyFieldNameIdx = 0; fieldCopyFieldNameIdx < numFieldCopyFieldNameFastHashes; fieldCopyFieldNameIdx++ )
         {
             uint64_t thisFieldCopyFieldNameFastHash;
 
@@ -4514,7 +4514,7 @@ EagleTableRecord eagletable_record_recreate_with_new_fields( EagleTableRecord *o
     blockSize = sizeof(_FieldUpdate_ChangedFields) * (numLeftFields);
 
     // TODO: Remove this offset nonsense, or understand why it started
-    for ( size_t i=0; i < numIndexesOffset; i++ )
+    for ( uint32_t i=0; i < numIndexesOffset; i++ )
     {
         changedFieldsByIndex[i] = (_FieldUpdate_ChangedFields*)dataPtr;
         dataPtr += blockSize;
@@ -4726,7 +4726,7 @@ size_t eagletable_update_records_by_ids(EagleTable *table, record_id_t_list reco
         // Do this in a separate context block so we can reclaim indexPositionArr right away
         size_t indexPositionArr [ allRelevantIndexesSize ];
 
-        for ( size_t i=0; i < allRelevantIndexesSize; i++ )
+        for ( uint32_t i=0; i < allRelevantIndexesSize; i++ )
         {
             indexPositionArr[i] = i;
         }
@@ -5103,7 +5103,7 @@ size_t eagletable_update_records_by_ids(EagleTable *table, record_id_t_list reco
         fieldPtrsToFreeData = SIZED_PTR_AS( fieldPtrsToFree, void**);
 
         /* Now, queue the old field data to free on delayed free */
-        for ( size_t fieldPtrToFreeIdx = 0; fieldPtrToFreeIdx < numFieldPtrsToFree; fieldPtrToFreeIdx++ )
+        for ( uint32_t fieldPtrToFreeIdx = 0; fieldPtrToFreeIdx < numFieldPtrsToFree; fieldPtrToFreeIdx++ )
         {
             eagle_delayedfree( delayedFreeQueue, fieldPtrsToFreeData[ fieldPtrToFreeIdx ], je_free, 23 );
         }
@@ -5304,7 +5304,7 @@ EagleTableRecord_Fields eagletable_record_new_fields_copy_and_update(EagleTableR
         }
 
         // Check if this field is an indexed field, and if so add the old value to our return
-        for ( size_t thisChangedIndexHashIdx=0; thisChangedIndexHashIdx < numChangedIndexedFieldHashes; thisChangedIndexHashIdx++ )
+        for ( uint32_t thisChangedIndexHashIdx=0; thisChangedIndexHashIdx < numChangedIndexedFieldHashes; thisChangedIndexHashIdx++ )
         {
             uint64_t thisChangedIndexHash = changedIndexedFieldHashes[ thisChangedIndexHashIdx ];
             if ( thisChangedIndexHash == newField->keyFastHash )
@@ -5338,7 +5338,7 @@ EagleTableRecord_Fields eagletable_record_new_fields_copy_and_update(EagleTableR
     // Add any new fields we may need
     size_t curFieldIdx = newFieldIdx;
 
-    for ( size_t i=0; i < numNewFields; i++, curFieldIdx++ )
+    for ( uint32_t i=0; i < numNewFields; i++, curFieldIdx++ )
     {
         size_t thisUpdateIdx;
         size_t thisUpdateSize;
@@ -6588,12 +6588,12 @@ bool eagletable_generators_add_generated_fields(EagleTable *table, EagleTableRec
     bool needsUuidInsert = false;
 
     EagleTableRecord_Field fieldsToPrepend[2];
-    size_t numFieldsToAdd = 0;
+    uint32_t numFieldsToAdd = 0;
 
-    size_t oldFieldIdxToRemove[2];
-    size_t numFieldsToRemove = 0;
+    uint32_t oldFieldIdxToRemove[2];
+    uint32_t numFieldsToRemove = 0;
 
-    size_t oldNumFields;
+    uint32_t oldNumFields;
 
     // Move our operating object directly to this stack, we will write back our changes on the original pointer
     EagleTableRecord_Fields origFields = *origFieldsPtr;
@@ -6607,7 +6607,7 @@ bool eagletable_generators_add_generated_fields(EagleTable *table, EagleTableRec
         uint64_t seqFieldNameFastHash = seqGenerator->fieldNameFastHash;
 
         // Check if we are explicitly inserting this field
-        for ( size_t i=0; i < oldNumFields; i++ )
+        for ( uint32_t i=0; i < oldNumFields; i++ )
         {
             if ( HASHED_SIZED_PTR_LIST_ITEM_HASH_KEY(origFields, i ) == seqFieldNameFastHash )
             {
@@ -6699,7 +6699,7 @@ bool eagletable_generators_add_generated_fields(EagleTable *table, EagleTableRec
         uint64_t uuidFieldNameFastHash = uuidGenerator->fieldNameFastHash;
 
         // Check if we are explicitly inserting this field
-        for ( size_t i=0; i < oldNumFields; i++ )
+        for ( uint32_t i=0; i < oldNumFields; i++ )
         {
             if ( HASHED_SIZED_PTR_LIST_ITEM_HASH_KEY(origFields, i ) == uuidFieldNameFastHash )
             {
@@ -6792,7 +6792,7 @@ bool eagletable_generators_add_generated_fields(EagleTable *table, EagleTableRec
     }
 
     // Copy our old fields back
-    for ( size_t oldFieldIdx=0; oldFieldIdx < oldNumFields; oldFieldIdx ++ )
+    for ( uint32_t oldFieldIdx=0; oldFieldIdx < oldNumFields; oldFieldIdx ++ )
     {
         // Skip any NULL fields we removed earlier. Should we just keep the old NULL fields?
 //        if ( HASHED_SIZED_PTR_IS_NULL( thisField ) )
@@ -6800,7 +6800,7 @@ bool eagletable_generators_add_generated_fields(EagleTable *table, EagleTableRec
 
         bool skipField = false;
 
-        for ( size_t removeIdx=0; removeIdx < numFieldsToRemove; removeIdx++ )
+        for ( uint32_t removeIdx=0; removeIdx < numFieldsToRemove; removeIdx++ )
         {
             if ( removeIdx == oldFieldIdx )
             {
@@ -6964,13 +6964,13 @@ void eagletable_schema_get_field_types( EagleTable *table, uint64_t_list fieldNa
 {
     EagleSchema_Field_Map *schemaFieldMap;
 
-    size_t numFields;
+    uint32_t numFields;
 
-    numFields = U64_LIST_SIZE( fieldNameFastHashes );
+    numFields = (uint32_t) U64_LIST_SIZE( fieldNameFastHashes );
 
     schemaFieldMap = table->schemaFieldMap;
 
-    for ( size_t i=0; i < numFields; i++ )
+    for ( uint32_t i=0; i < numFields; i++ )
     {
         bool didFindType;
         EagleSchema_Field_Type matchedType;

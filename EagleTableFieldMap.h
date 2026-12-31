@@ -43,29 +43,29 @@ typedef struct {
 
 } EagleTableFieldMap_TableAlias;
 
-typedef struct {
+typedef struct __attribute__ ((__packed__)) {
 
     // The key - by table name
     uint64_t  tableNameFastHash;
     // alias can go here?
 
-    size_t   numFields;
-    size_t   maxFields;
+    uint32_t   numFields;
+    uint32_t   maxFields;
 
     // List of fields under this table name
     uint64_t *  fieldNameFastHashes;
 
     // Field indexes query/fill
-    size_t   *  fillTheseFieldIdxs;
+    uint32_t   *  fillTheseFieldIdxs;
 
 } EagleTableFieldMap_Item;
 
 
-typedef struct {
+typedef struct __attribute__((__packed__)){
 
-    size_t numTables;
     uint64_t *allTableFastHashes;
-    size_t totalNumComponents;
+    uint32_t numTables;
+    uint32_t totalNumComponents;
 
     EagleTableFieldMap_Item tableFieldLists[];
 
@@ -74,7 +74,7 @@ typedef struct {
 #define EAGLE_TABLE_FIELD_MAP_SIZE_MULTIPLER 2.5
 
 
-EagleTableFieldMap *eagle_tablefield_map_create( size_t numTables );
+EagleTableFieldMap *eagle_tablefield_map_create( uint32_t numTables );
 void eagle_tablefield_map_destroy(EagleTableFieldMap *tableFieldMap);
 
 
@@ -86,8 +86,8 @@ void      eagle_tablefield_map_union_unique( EagleTableFieldMap *destMap, EagleT
 
 EagleTableFieldMap_Item eagle_tablefield_map_get_all_for_table( EagleTableFieldMap *tableFieldMap, uint64_t tableNameFastHash );
 
-size_t eagle_tablefield_map_find_field_fill_idx( EagleTableFieldMap *tableFieldMap, uint64_t tableNameFastHash, uint64_t fieldNameFastHash, bool *outFoundIt );
-size_t eagle_tablefield_map_item_find_field_fill_idx( EagleTableFieldMap_Item tableFieldMapItem, uint64_t fieldNameFastHash, bool *outFoundIt );
+uint32_t eagle_tablefield_map_find_field_fill_idx( EagleTableFieldMap *tableFieldMap, uint64_t tableNameFastHash, uint64_t fieldNameFastHash, bool *outFoundIt );
+uint32_t eagle_tablefield_map_item_find_field_fill_idx( EagleTableFieldMap_Item tableFieldMapItem, uint64_t fieldNameFastHash, bool *outFoundIt );
 
 
 

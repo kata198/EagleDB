@@ -313,14 +313,14 @@ FieldData **eagletable_get_fielddata_by_record_ids(EagleTable *table, record_id_
 */
 
 
-EagleSearchResult *eagletable_load_fielddata_by_record_ids(EagleTable *table, record_id_t_list recordIds, uint64_t_list fastHashFieldNames, size_t *fillTheseFieldIdxs, EagleSearchResult *searchResult, size_t *outNumRecordsFetched);
-EagleSearchResult *eagletable_load_fielddata_by_record_ids_strip_nulls(EagleTable *table, record_id_t_list *recordIdsPtr, uint64_t_list fastHashFieldNames, size_t *fillTheseFieldIdxs, EagleSearchResult *searchResult, size_t *outNumRecordsFetched);
+EagleSearchResult *eagletable_load_fielddata_by_record_ids(EagleTable *table, record_id_t_list recordIds, uint64_t_list fastHashFieldNames, uint32_t *fillTheseFieldIdxs, EagleSearchResult *searchResult, size_t *outNumRecordsFetched);
+EagleSearchResult *eagletable_load_fielddata_by_record_ids_strip_nulls(EagleTable *table, record_id_t_list *recordIdsPtr, uint64_t_list fastHashFieldNames, uint32_t *fillTheseFieldIdxs, EagleSearchResult *searchResult, size_t *outNumRecordsFetched);
 
-EagleSearchResult *eagletable_backfill_fielddata_by_record_id(EagleTable *table, record_id_t recordId, size_t *fillTheseResultRows, size_t numRowsToFill, uint64_t_list fastHashFieldNames, size_t *fillTheseFieldIdxs, EagleSearchResult *searchResult);
+EagleSearchResult *eagletable_backfill_fielddata_by_record_id(EagleTable *table, record_id_t recordId, size_t *fillTheseResultRows, size_t numRowsToFill, uint64_t_list fastHashFieldNames, uint32_t *fillTheseFieldIdxs, EagleSearchResult *searchResult);
 
 
-EagleSearchResult *eagletable_load_aggregates_by_record_ids(EagleTable *table, const record_id_t_list recordIds, uint64_t_list fastHashFieldNames, EagleQueryComponent_Field_AggregateType *aggregateTypes, size_t numRealSelectComponents, size_t *fillTheseFieldIdxs, EagleSearchResult *searchResult, size_t *outNumRecordsFetched);
-EagleSearchResult *eagletable_load_aggregates_and_groups_by_record_ids(EagleTable *table, const record_id_t_list recordIds, uint64_t_list fastHashFieldNames, EagleQueryComponent_Field_AggregateType *aggregateTypes, size_t *fillTheseFieldIdxs, EagleQueryComponent_List groupByComponents, uint64_t *componentAliases, EagleSearchResult *searchResult, size_t *outNumRecordsFetched);
+EagleSearchResult *eagletable_load_aggregates_by_record_ids(EagleTable *table, const record_id_t_list recordIds, uint64_t_list fastHashFieldNames, EagleQueryComponent_Field_AggregateType *aggregateTypes, size_t numRealSelectComponents, uint32_t *fillTheseFieldIdxs, EagleSearchResult *searchResult, size_t *outNumRecordsFetched);
+EagleSearchResult *eagletable_load_aggregates_and_groups_by_record_ids(EagleTable *table, const record_id_t_list recordIds, uint64_t_list fastHashFieldNames, EagleQueryComponent_Field_AggregateType *aggregateTypes, uint32_t *fillTheseFieldIdxs, EagleQueryComponent_List groupByComponents, uint64_t *componentAliases, EagleSearchResult *searchResult, size_t *outNumRecordsFetched);
 
 EagleTableRecord_Field *eagletable_load_one_field_by_record_ids(EagleTable *table, const record_id_t_list recordIds, uint64_t fastHashFieldName, size_t *outNumRecordsFetched);
 NumericValue64 *eagletable_load_and_convert_one_field_by_record_ids(EagleTable *table, const record_id_t_list recordIds, uint64_t fastHashFieldName, EagleSchema_Field_Type convertToType, bool *outIsValid);

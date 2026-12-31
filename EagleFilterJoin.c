@@ -653,7 +653,7 @@ void eagle_filter_join_process_data_destroy(EagleFilterJoin_ProcessData *joinPro
     Eagle_DelayedFree_Queue *delayedFreeQueue;
     delayedFreeQueue = joinProcessData->eagleDB->delayedFreeQueue;
 
-    for ( size_t i=0; i < joinProcessData->numTables; i++ )
+    for ( uint32_t i=0; i < joinProcessData->numTables; i++ )
     {
         if ( hasPrevStageTableData && prevStageTableData[i] )
             eagle_search_result_free( prevStageTableData[i] );
@@ -686,22 +686,24 @@ static hashed_sized_ptr_t *_eagle_filter_collect_field_data_from_results( EagleS
     numRows = searchResult->numRows;
     //fprintf(stderr, "numRows is %lu\n", numRows);
 
-    size_t numFields;
+    uint32_t numFields;
 
     numFields = tableFieldMapItem.numFields;
 
-    ssize_t matchedFillIdx = -1;
+    bool foundIt = false;
+    uint32_t matchedFillIdx;
 
-    for ( size_t i=0; i < numFields; i++ )
+    for ( uint32_t i=0; i < numFields; i++ )
     {
         if ( tableFieldMapItem.fieldNameFastHashes[i] == fieldNameFastHash )
         {
             matchedFillIdx = tableFieldMapItem.fillTheseFieldIdxs[i];
+            foundIt = true;
             break;
         }
     }
 
-    if ( matchedFillIdx == -1 )
+    if ( unlikely( foundIt == false ) )
     {
         pt_print_stderr(PT_CSTR("BAD: _eagle_filter_collect_field_data_from_results failed to match field on hash: "), PT_UINT64(fieldNameFastHash), PT_CSTR("!\n"));
         return NULL;
@@ -744,22 +746,24 @@ static Multi64Hashes *_eagle_filter_collect_field_hashes_from_results( EagleSear
     numRows = searchResult->numRows;
     //fprintf(stderr, "numRows is %lu\n", numRows);
 
-    size_t numFields;
+    uint32_t numFields;
 
     numFields = tableFieldMapItem.numFields;
 
-    ssize_t matchedFillIdx = -1;
+    bool foundIt = false;
+    uint32_t matchedFillIdx;
 
-    for ( size_t i=0; i < numFields; i++ )
+    for ( uint32_t i=0; i < numFields; i++ )
     {
         if ( tableFieldMapItem.fieldNameFastHashes[i] == fieldNameFastHash )
         {
             matchedFillIdx = tableFieldMapItem.fillTheseFieldIdxs[i];
+            foundIt = true;
             break;
         }
     }
 
-    if ( matchedFillIdx == -1 )
+    if ( unlikely(!foundIt) )
     {
         pt_print_stderr(PT_CSTR("BAD: _eagle_filter_collect_field_hashes_from_results failed to match field on hash: "), PT_UINT64(fieldNameFastHash), PT_CSTR("!\n"));
         return NULL;
@@ -807,22 +811,24 @@ static EagleQueryComponent_ConstantList _eagle_filter_create_hash_constant_list_
     numRows = searchResult->numRows;
     //fprintf(stderr, "numRows is %lu\n", numRows);
 
-    size_t numFields;
+    uint32_t numFields;
 
     numFields = tableFieldMapItem.numFields;
 
-    ssize_t matchedFillIdx = -1;
+    bool foundIt = false;
+    uint32_t matchedFillIdx;
 
-    for ( size_t i=0; i < numFields; i++ )
+    for ( uint32_t i=0; i < numFields; i++ )
     {
         if ( tableFieldMapItem.fieldNameFastHashes[i] == fieldNameFastHash )
         {
             matchedFillIdx = tableFieldMapItem.fillTheseFieldIdxs[i];
+            foundIt = true;
             break;
         }
     }
 
-    if ( matchedFillIdx == -1 )
+    if ( unlikely(! foundIt  ) )
     {
         pt_print_stderr(PT_CSTR("BAD: _eagle_filter_create_hash_constant_list_from_results failed to match field on hash: "), PT_UINT64(fieldNameFastHash), PT_CSTR("!\n"));
 
@@ -2482,7 +2488,7 @@ static record_id_t *_eagle_filter_join_evaluate_record_ids_comparison_associatio
 
 __free_and_return:
 
-    for ( size_t i=0; i < MAX_CONSTANT_LISTS; i++ )
+    for ( uint32_t i=0; i < MAX_CONSTANT_LISTS; i++ )
     {
         if ( constantListsToFree[i] )
             je_free ( constantListsToFree[i]->items ); // Technically passing null works
@@ -3152,7 +3158,7 @@ static EagleTableFieldMap * _eagle_filter_join_generate_stage_tablemap_items(Eag
         thisTableFields = eagle_tablefield_map_get_all_for_table( allFilterFieldsTableFieldMap, thisTableFastHash );
 
         // Change all the fillTheseFieldIdxs to be linear, since we are only having results from one table at a time
-        for ( size_t i=0; i < thisTableFields.numFields; i++ )
+        for ( uint32_t i=0; i < thisTableFields.numFields; i++ )
         {
             debug_printf("Version 2: table %d field at index %lu is: %lu\n", tableNum, i, thisTableFields.fieldNameFastHashes[i]);
             thisTableFields.fillTheseFieldIdxs[i] = i;
@@ -3293,7 +3299,7 @@ void eagle_filter_join_run_tertiary_join( EagleFilterJoin_ProcessData *joinProce
                                     stageAssociativeComparison, // Skip this stage's associative comparison, we only care about other fields
                                     &numRequiredTertiaryRecordIds, &didJoin
     );
-    for ( size_t i=0; i < stageNum; i++ )
+    for ( uint32_t i=0; i < stageNum; i++ )
     {
         record_id_t_list_free( nullAllRecordIds[i] );
     }
@@ -3479,7 +3485,7 @@ bool eagle_filter_join_process_stage_get_ids( EagleFilterJoin_ProcessData *joinP
 
 
         // Change all the fillTheseFieldIdxs to be linear, since we are only having results from one table at a time
-        for ( size_t i=0; i < foreignTableFields.numFields; i++ )
+        for ( uint32_t i=0; i < foreignTableFields.numFields; i++ )
         {
             debug_printf("Version 1: table %d field at index %lu is: %lu\n", tableNum, i, foreignTableFields.fieldNameFastHashes[i]);
             foreignTableFields.fillTheseFieldIdxs[i] = i;
@@ -4028,12 +4034,12 @@ static void _eagle_filter_join_expand_row_stage( EagleFilterJoin_ExpandRowStage_
       fflush(stderr); // flush because we switch from fprintf to pt_print here
 
       pt_print_stderr(PT_STATSTR("\tCurrent id list is: "));
-      for ( size_t i=0; i < thisStageNum; i++ )
+      for ( uint32_t i=0; i < thisStageNum; i++ )
       {
           pt_print_stderr(PT_UINT64( curRecordIdList[i] ), PT_STATSTR(", ") );
       }
       pt_print_stderr(PT_STATSTR("\n\t\tIndexes at: "));
-      for ( size_t i=0; i < thisStageNum; i++ )
+      for ( uint32_t i=0; i < thisStageNum; i++ )
       {
           pt_print_stderr(PT_UINT64( curRecordIdIdxList[i] ), PT_STATSTR(", ") );
       }
@@ -4787,7 +4793,7 @@ record_id_t ** eagle_filter_join_process_stage_build_id_association_trees( Eagle
             numDependentTables = (uint32_t) countForeignJoinedByStage[ thisStageNum ];
             dependentTableNums = foreignJoinedByStages[ thisStageNum ];
 
-            for ( size_t depTableIdx=0; depTableIdx < numDependentTables; depTableIdx++)
+            for ( uint32_t depTableIdx=0; depTableIdx < numDependentTables; depTableIdx++)
             {
                 uint32_t depTableNum;
 
@@ -4916,7 +4922,7 @@ record_id_t ** eagle_filter_join_process_stage_build_id_association_trees( Eagle
     //je_free( foreignJoinStageToOnStagesMap );
 
 
-    for ( size_t thisStageNum = 1; thisStageNum < numTables; thisStageNum++ )
+    for ( uint32_t thisStageNum = 1; thisStageNum < numTables; thisStageNum++ )
     {
         record_id_t *allRecordIdsForThisStage;
         size_t       numRecordIdsForThisStage;
@@ -4997,7 +5003,7 @@ record_id_t ** eagle_filter_join_process_stage_build_id_association_trees( Eagle
    // delayedFreeQueue = eagleDB->delayedFreeQueue;
 
 
-    for ( size_t i=1; i < numTables; i++ )
+    for ( uint32_t i=1; i < numTables; i++ )
     {
         // free
         record_ids_association_info_free( recordIdsAssociationInfoByStage[i] );
