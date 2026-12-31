@@ -5081,8 +5081,10 @@ size_t eagletable_update_records_by_ids(EagleTable *table, record_id_t_list reco
 
     size_t loadedChangedIndexes = 0;
 
-
     je_free( allRelevantIndexesOffset ); // This includes indexFieldHashesOffset
+
+    eagleset_positiveunique64_addldata_map_destroy(indexedFastHashesToOffsetIndexNum);
+
 
     return numRecordsUpdated;
 }
