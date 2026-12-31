@@ -1518,17 +1518,6 @@ static record_id_t *_eagledb_filter_table_record_ids_comparison_in_association_i
                 je_free( thisItemMatchedIds );
             }
 
-            for ( size_t i=0; i < numItems; i++ )
-            {
-                size_t destIdx;
-
-                destIdx = destIdxOfMatchedIds[i];
-
-                if ( destIdx == ~(0) )
-                    assocValueIdxToMatchedIds[i] = NULL;
-                else
-                    assocValueIdxToMatchedIds[i] = & associatedRecordIds[ destIdx ];
-            }
 
 
             if ( calculatedHashes )
@@ -1544,7 +1533,20 @@ static record_id_t *_eagledb_filter_table_record_ids_comparison_in_association_i
                 return NULL;
             }
 
-            associatedRecordIds = je_realloc(associatedRecordIds, numAssociatedRecordIds * sizeof(record_id_t));
+//            if ( numAssociatedRecordIds < maxAssociatedRecordIds * .9 )
+ //               associatedRecordIds = je_realloc(associatedRecordIds, numAssociatedRecordIds * sizeof(record_id_t));
+
+            for ( size_t i=0; i < numItems; i++ )
+            {
+                size_t destIdx;
+
+                destIdx = destIdxOfMatchedIds[i];
+
+                if ( destIdx == ~(0) )
+                    assocValueIdxToMatchedIds[i] = NULL;
+                else
+                    assocValueIdxToMatchedIds[i] = & associatedRecordIds[ destIdx ];
+            }
 
             theseMatchedIds = eagleset_make_unique( associatedRecordIds, numAssociatedRecordIds, &numTheseMatchedIds );
 
@@ -1882,17 +1884,6 @@ static record_id_t *_eagle_filter_table_record_ids_prevdata_in_associative(Eagle
         je_free( thisItemMatchedIds );
     }
 
-    for ( size_t i=0; i < numForeignItems; i++ )
-    {
-        size_t destIdx;
-
-        destIdx = destIdxOfMatchedIds[i];
-
-        if ( destIdx == ~(0) )
-            assocValueIdxToMatchedIds[i] = NULL;
-        else
-            assocValueIdxToMatchedIds[i] = & associatedRecordIds[ destIdx ];
-    }
 
     chainmap_destroy( myHashToMyIdxMap );
 
@@ -1905,6 +1896,22 @@ static record_id_t *_eagle_filter_table_record_ids_prevdata_in_associative(Eagle
 
         *outNumIds = 0;
         return NULL;
+    }
+
+//    if ( likely( numAssociatedRecordIds < maxAssociatedRecordIds * .9 ) )
+//        associatedRecordIds = je_realloc( associatedRecordIds, sizeof(record_id_t) * numAssociatedRecordIds );
+
+
+    for ( size_t i=0; i < numForeignItems; i++ )
+    {
+        size_t destIdx;
+
+        destIdx = destIdxOfMatchedIds[i];
+
+        if ( destIdx == ~(0) )
+            assocValueIdxToMatchedIds[i] = NULL;
+        else
+            assocValueIdxToMatchedIds[i] = & associatedRecordIds[ destIdx ];
     }
 
     theseMatchedIds = eagleset_make_unique( associatedRecordIds, numAssociatedRecordIds, &numTheseMatchedIds );
