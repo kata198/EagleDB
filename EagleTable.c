@@ -3382,7 +3382,7 @@ static _GroupRowData * _eagletable_update_or_create_grouprowdata_by_fields( Upda
 
             matchedIdx = find_uint64_in_list2( thisGroupFieldNameFastHash, componentAliases, numFetchFields, &foundAlias ); // TODO: numFetchFields is wrong, need num select components, but this method is not currently used.
 
-            if ( matchedIdx != EAGLESET_NO_RESULT_SENTINAL )
+            if ( foundAlias )
             {
                 thisGroupFieldNameFastHash = U64_LIST_ITEM( fastHashFieldNames, matchedIdx );
 //                groupKeyParts[ groupFieldIdx ] = fields.items[ matchedIdx ].ptrMultiHash;
