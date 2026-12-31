@@ -1,4 +1,14 @@
 
+(current development)
+Release 2.1.0 - The Morning After
+
+* Some code cleanups and old comment removals
+* Implement missing OFFSET keyword and functionality. You can use an OFFSET on
+any query in EagleSQL, whereas sqlite3 requires a LIMIT.
+* Fix all memory leaks that shipped with release: full webstore run now
+completes with no footprint growth.
+
+
 Dec 30 2026
 Release 2.0.0 - First Public Release!
 -------------------------------------
