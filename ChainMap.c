@@ -1533,11 +1533,10 @@ void *chainmap_get_all_derefed_values(ChainMap *hashMap, size_t *outNumItems)
         }
     }
 
-/*    if ( numItems != maxItems )
+    if ( numItems != maxItems )
     {
         fprintf(stderr, "Size mismatch on chainmap_get_all_derefed_values! Expected %lu but only found %lu !\n", maxItems, numItems );
     }
-*/
 
     return ret;
 }
@@ -1923,15 +1922,18 @@ void **chainmap_splitbuckets_find_derefed_values_by_keyhashes(ChainMap *hashMap,
 
     }
 
-    *outNumFoundValues = numFoundValues;
 
     if ( unlikely( numFoundValues == 0 ) )
     {
         je_free(foundValues);
-        return NULL;
+        foundValues = NULL;
+    }
+    else
+    {
+        foundValues = je_realloc(foundValues, numFoundValues * sizeof(void*));
     }
 
-    foundValues = je_realloc(foundValues, numFoundValues * sizeof(void*));
+    *outNumFoundValues = numFoundValues;
 
     return foundValues;
 }
