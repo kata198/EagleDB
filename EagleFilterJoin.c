@@ -70,8 +70,6 @@ SPDX-License-Identifier: GPL-2.0-only
 
 #include "EagleDelayedFree.h"
 
-#include "EagleKeyedListMap.h"
-
 #include "eagle_time.h"
 
 //#define DO_ASSOCIATION_TIMING 1
@@ -1967,7 +1965,7 @@ static record_id_t *_eagledb_filter_table_record_ids_comparison_in_association_m
 
     Multi64Hashes *myHashes;
 
-    myHashes = _eagle_filter_collect_field_hashes_from_results( 
+    myHashes = _eagle_filter_collect_field_hashes_from_results(
 
     switch ( fieldIndex->indexType )
     {
@@ -4666,14 +4664,11 @@ record_id_t ** eagle_filter_join_process_stage_build_id_association_trees( Eagle
     }
 #endif
 
-    // TODO: We can replace with a flat list [numTables] [numTables]
-    EagleKeyedListMap *foreignJoinStageToOnStagesMap; // Keyed by <foreign joined stage num> -> <joined stage num> for dependencies
+    // This is a map of which tables were joined by a list of which other tables / stages
+    uint16_t foreignJoinedByStages[ numTables] [ numTables ];
+    uint16_t countForeignJoinedByStage[numTables];
 
-    foreignJoinStageToOnStagesMap = eagle_keyedlistmap_create(
-                                                    numTables * 2, // numBuckets - Very small number, so we can be extra collision avoidant
-                                                    numTables,     // defaultListSize - Just never resize, it's small enough we can max out
-                                                    numTables      // expectedPopulatedNodes - We should have the same number of nodes as tables
-    );
+    memset(countForeignJoinedByStage, 0x0, sizeof(uint16_t) * numTables );
 
 
     for ( int32_t thisStageNum=1; thisStageNum < numTables; thisStageNum++ )
@@ -4704,9 +4699,7 @@ record_id_t ** eagle_filter_join_process_stage_build_id_association_trees( Eagle
         foreignFieldFastHash = foreignField.fieldNameFastHash;
         foreignTableNameFastHash = foreignField.tableNameFastHash;
 
-        // Insert ourselves as a dependency of foreign table
-        eagle_keyedlistmap_insert(foreignJoinStageToOnStagesMap, foreignTableIdx, thisStageNum );
-
+        foreignJoinedByStages[ foreignTableIdx ] [ countForeignJoinedByStage[ foreignTableIdx ]++ ] = thisStageNum;
 
         // Ensure our fields are present
         /*if ( prevStageTableData[ thisStageNum ] == NULL )
@@ -4788,21 +4781,19 @@ record_id_t ** eagle_filter_join_process_stage_build_id_association_trees( Eagle
 
             prevRecordIdsByTable[thisStageNum] = newRecordIdsForThisTable;
 
-            uint64_t_list dependentTableNums;
+            uint16_t *dependentTableNums;
+            uint32_t numDependentTables;
 
-            dependentTableNums = eagle_keyedlistmap_get_values_by_key( foreignJoinStageToOnStagesMap, thisStageNum );
+            numDependentTables = (uint32_t) countForeignJoinedByStage[ thisStageNum ];
+            dependentTableNums = foreignJoinedByStages[ thisStageNum ];
 
-            for ( size_t depTableIdx=0; depTableIdx < U64_LIST_SIZE(dependentTableNums); depTableIdx++)
+            for ( size_t depTableIdx=0; depTableIdx < numDependentTables; depTableIdx++)
             {
                 uint32_t depTableNum;
 
-                depTableNum = (uint32_t) U64_LIST_ITEM( dependentTableNums, depTableIdx );
-
-
+                depTableNum = (uint32_t) dependentTableNums[ depTableIdx ];
 
                 eagle_filter_join_records_association_rebuild_reindex_foreign( & recordIdsAssociationInfoByStage[ depTableNum ], prevThisStageRecordIds, newThisStageRecordIds, oldIdToIndexSet );
-
-
 
             }
 
@@ -4877,15 +4868,18 @@ record_id_t ** eagle_filter_join_process_stage_build_id_association_trees( Eagle
 
 //                prevStageTableData[foreignTableIdx] = _eagle_filter_join_get_prevdata( tables[foreignTableIdx], & prevRecordIdsByTable[ foreignTableIdx], foreignTableFields );
 
-                uint64_t_list dependentTableNums;
 
-                dependentTableNums = eagle_keyedlistmap_get_values_by_key( foreignJoinStageToOnStagesMap, foreignTableIdx );
+                uint16_t *dependentTableNums;
+                uint32_t numDependentTables;
 
-                for ( size_t depTableIdx=0; depTableIdx < U64_LIST_SIZE(dependentTableNums); depTableIdx++)
+                numDependentTables = (uint32_t) countForeignJoinedByStage[ foreignTableIdx];
+                dependentTableNums = foreignJoinedByStages[ foreignTableIdx];
+
+                for ( size_t depTableIdx=0; depTableIdx < numDependentTables; depTableIdx++)
                 {
                     uint32_t depTableNum;
 
-                    depTableNum = (uint32_t) U64_LIST_ITEM( dependentTableNums, depTableIdx );
+                    depTableNum = depTableNum = (uint32_t)dependentTableNums[ depTableIdx ];
 
                     eagle_filter_join_records_association_rebuild_reindex_foreign( & recordIdsAssociationInfoByStage[ depTableNum ], prevForeignRecordIds, newForeignRecordIds, oldIdToIndexSet );
 
@@ -5030,7 +5024,7 @@ record_id_t ** eagle_filter_join_process_stage_build_id_association_trees( Eagle
     #endif
 
     eagle_tablefield_map_destroy( allStageTableMapsJoinOn );
-    eagle_keyedlistmap_destroy( foreignJoinStageToOnStagesMap );
+//    eagle_keyedlistmap_destroy( foreignJoinStageToOnStagesMap );
 
 
     *outNewMainIds = newMainRecordIds;
