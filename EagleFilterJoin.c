@@ -3914,14 +3914,27 @@ typedef struct
     record_id_t              *curRecordIdIdxList;
     record_id_t              *curRecordIdList;
     record_id_t_list         *outNewMainRecordIds;
-    size_t                   *outMaxRows;
     size_t                   *outNumRows;
 
 } EagleFilterJoin_ExpandRowStage_Data;
 
+typedef struct
+{
+    uint32_t stageNum;
+    record_id_t *nextMatchedIds;
+    size_t      *nextMatchedIdIdxs;
+    size_t      numNextMatchedIds;
+
+    size_t      nextUseIdx;
+
+    bool        didLoadNext;
+
+} _ExpandRowStageFrame;
 
 static void _eagle_filter_join_expand_row_stage( EagleFilterJoin_ExpandRowStage_Data expandRowStageData, uint32_t thisStageNum, record_id_t *** outRecordIdsPerRow )
 {
+
+    // MARK: start
 
     record_id_t ** recordIdsPerRow;
 
@@ -3946,7 +3959,6 @@ static void _eagle_filter_join_expand_row_stage( EagleFilterJoin_ExpandRowStage_
     record_id_t              *curRecordIdIdxList;
     record_id_t              *curRecordIdList;
     record_id_t_list         *outNewMainRecordIds;
-    size_t                   *outMaxRows;
     size_t                   *outNumRows;
 
     recordIdsAssociationInfoByStage = expandRowStageData.recordIdsAssociationInfoByStage;
@@ -3955,385 +3967,462 @@ static void _eagle_filter_join_expand_row_stage( EagleFilterJoin_ExpandRowStage_
     curRecordIdIdxList              = expandRowStageData.curRecordIdIdxList;
     curRecordIdList                 = expandRowStageData.curRecordIdList;
     outNewMainRecordIds             = expandRowStageData.outNewMainRecordIds;
-    outMaxRows                      = expandRowStageData.outMaxRows;
     outNumRows                      = expandRowStageData.outNumRows;
 
     recordIdsPerRow = *outRecordIdsPerRow;
 
+    record_id_t_list newMainRecordIds;
+    size_t           newNumMainRecordIds = 0;
+    size_t           newMainRecordIdsSize;
 
-    EagleJoin_JoinType thisJoinType;
+    newMainRecordIds = *outNewMainRecordIds;
 
-    thisJoinType = joinTypes[thisStageNum - 1];
 
-    EagleQueryComponent_Field_Hashed foreignFieldForStage;
+    _ExpandRowStageFrame stack[numTables + 1]; // +1 ?
 
-    foreignFieldForStage = foreignAssociativeFieldsByStage[ thisStageNum ];
+    size_t stackSize = 0;
 
-    uint64_t foreignFieldNameFastHash;
-    uint64_t foreignTableNameFastHash;
+    record_id_t_list origMainRecordIds;
 
-    foreignFieldNameFastHash = foreignFieldForStage.fieldNameFastHash;
-    foreignTableNameFastHash = foreignFieldForStage.tableNameFastHash;
+    origMainRecordIds = prevRecordIdsByTable[0];
 
-    uint32_t foreignTableIdx;
+    newMainRecordIdsSize = RECORD_ID_LIST_SIZE(origMainRecordIds) * 2; // TODO: Pass this value or refactor who creates the variable instead of copying the size
 
-    foreignTableIdx = foreignTableIdxsByStage[ thisStageNum ];
 
-    record_id_t *nextRecordIdsIdxs;
-    size_t       numNextRecordIdsIdxs;
+    stack[stackSize++] = (_ExpandRowStageFrame){ .stageNum = 0, .nextMatchedIds=RECORD_ID_LIST_ALL(origMainRecordIds),  .nextMatchedIdIdxs=NULL, .numNextMatchedIds=RECORD_ID_LIST_SIZE(origMainRecordIds), .didLoadNext=false, .nextUseIdx=0 };
 
-    record_id_t foreignRecordIdIdx;
-    record_id_t foreignRecordId;
-
-    foreignRecordIdIdx = curRecordIdIdxList[ foreignTableIdx  ]; // TODO: A real foreign association, not just assume each level is stacked
-    foreignRecordId    = curRecordIdList[ foreignTableIdx ];
-
-    debug_printf("  foreignRecordId is %lu\nforeignRecordIdIdx is %lu\n", foreignRecordId, foreignRecordIdIdx );
-
-    if ( thisJoinType == EAGLE_JOIN_TYPE_INNER )
+    while (stackSize > 0)
     {
+        _ExpandRowStageFrame *framePtr = & stack[stackSize - 1];
+        _ExpandRowStageFrame frame = *framePtr;
 
-        if ( foreignRecordId == 0 )
+        thisStageNum = frame.stageNum;
+
+        // Check if we have finished everything in this frame
+        if ( frame.nextUseIdx >= frame.numNextMatchedIds )
         {
-            fprintf(stderr, "\tJOIN ON STAGE %lu foreign table %lu id is 0, dropping row.\n", thisStageNum, foreignTableIdx);
-            return;
+            if ( likely(frame.didLoadNext) )
+            {
+                je_free(frame.nextMatchedIds);
+                je_free(frame.nextMatchedIdIdxs);
+            }
+            stackSize -= 1;
+            continue;
         }
 
-#if 0
-        for ( size_t i=1; i < thisStageNum; i++ )
+
+        if ( unlikely(thisStageNum == 0 ))
         {
-            if ( curRecordIdList[ i ] == 0 )
-                // INNER attempts to match on a NULL left. No results.
-                return;
+            // We are on main stage. Grab the next main id, and start descending the stack
+            curRecordIdList[0] = RECORD_ID_LIST_ITEM( origMainRecordIds, frame.nextUseIdx );
+            curRecordIdIdxList[0] = frame.nextUseIdx;
+
+            framePtr->nextUseIdx += 1;
+
+            stack[stackSize++] = (_ExpandRowStageFrame){ .stageNum = 1, .nextMatchedIds=curRecordIdList,  .nextMatchedIdIdxs=curRecordIdIdxList, .numNextMatchedIds=1, .didLoadNext=false, .nextUseIdx=0 };
+            continue;
         }
-#endif
-    }
-    #ifdef DEBUG_FILTER_JOIN
-      static int timesHere = 0;
-      timesHere++;
-    #endif
 
-    record_ids_association_info thisStageAssociationInfo;
+        curRecordIdList[ thisStageNum - 1 ] = frame.nextMatchedIds[ frame.nextUseIdx ];
+        curRecordIdIdxList[ thisStageNum - 1 ] = frame.nextMatchedIdIdxs[ frame.nextUseIdx ];
 
-    thisStageAssociationInfo = recordIdsAssociationInfoByStage[ thisStageNum ];
-
-    record_id_t  *theseMatchedIds;
-    size_t        numAssociatedIds;
-
-    theseMatchedIds = thisStageAssociationInfo.assocValueIdxToMatchedIds[ foreignRecordIdIdx ];
-
-    if ( likely(theseMatchedIds ))
-        numAssociatedIds = thisStageAssociationInfo.numMatchedIdsByValueIdx[ foreignRecordIdIdx ];
-    else
-        numAssociatedIds = 0;
-
-    debug_printf("XXX: numAssociatedIds is %lu\n", numAssociatedIds );
-
-    bool          matchedAnyLocalIds;
+        framePtr->nextUseIdx += 1;
 
 
-    static record_id_t NO_IDS[1] = { 0 };
+        // Clear ids after this stage index (TODO do we need to do this?)
+//        memset( & curRecordIdList[ thisStageNum], 0x0, sizeof(record_id_t) * (numTables - thisStageNum) );
 
-    #ifdef DEBUG_FILTER_JOIN
+        EagleJoin_JoinType thisJoinType;
 
-      fprintf(stderr, "Times here: %d\n", timesHere);
-      fprintf(stderr, "Stage: %d\n", thisStageNum);
-      fflush(stderr); // flush because we switch from fprintf to pt_print here
+        thisJoinType = joinTypes[thisStageNum - 1];
 
-      pt_print_stderr(PT_STATSTR("\tCurrent id list is: "));
-      for ( uint32_t i=0; i < thisStageNum; i++ )
-      {
-          pt_print_stderr(PT_UINT64( curRecordIdList[i] ), PT_STATSTR(", ") );
-      }
-      pt_print_stderr(PT_STATSTR("\n\t\tIndexes at: "));
-      for ( uint32_t i=0; i < thisStageNum; i++ )
-      {
-          pt_print_stderr(PT_UINT64( curRecordIdIdxList[i] ), PT_STATSTR(", ") );
-      }
-      pt_print_stderr(PT_STATSTR("\n\n"));
+        EagleQueryComponent_Field_Hashed foreignFieldForStage;
 
-      if ( timesHere == 186 )
-      {
-          fprintf(stderr, "At 142.\n");
-      }
+        foreignFieldForStage = foreignAssociativeFieldsByStage[ thisStageNum ];
 
-    #endif
+        uint64_t foreignFieldNameFastHash;
+        uint64_t foreignTableNameFastHash;
 
-    matchedAnyLocalIds = !!( theseMatchedIds != NULL );
+        foreignFieldNameFastHash = foreignFieldForStage.fieldNameFastHash;
+        foreignTableNameFastHash = foreignFieldForStage.tableNameFastHash;
 
-    #ifdef DEBUG_FILTER_JOIN
-      fprintf(stderr, "\tMatched %lu ids\n", numAssociatedIds);
-    #endif
+        uint32_t foreignTableIdx;
 
-    if ( !matchedAnyLocalIds )
-    {
+        foreignTableIdx = foreignTableIdxsByStage[ thisStageNum ];
+
+        record_id_t *nextRecordIdsIdxs;
+        size_t       numNextRecordIdsIdxs;
+
+        record_id_t foreignRecordIdIdx;
+        record_id_t foreignRecordId;
+
+        foreignRecordIdIdx = curRecordIdIdxList[ foreignTableIdx  ]; // TODO: A real foreign association, not just assume each level is stacked
+        foreignRecordId    = curRecordIdList[ foreignTableIdx ];
+
+        debug_printf("  foreignRecordId is %lu\nforeignRecordIdIdx is %lu\n", foreignRecordId, foreignRecordIdIdx );
 
         if ( thisJoinType == EAGLE_JOIN_TYPE_INNER )
         {
-            debug_printf("\tDid not match any association, dropping row for stage=%d on %d id=%lu.\n", thisStageNum, foreignTableIdxsByStage[thisStageNum], foreignRecordId);
-            return;
+
+            if ( foreignRecordId == 0 )
+            {
+                //fprintf(stderr, "\tJOIN ON STAGE %lu foreign table %lu id is 0, dropping row.\n", thisStageNum, foreignTableIdx);
+                continue;
+            }
+
+    #if 0
+            for ( size_t i=1; i < thisStageNum; i++ )
+            {
+                if ( curRecordIdList[ i ] == 0 )
+                    // INNER attempts to match on a NULL left. No results.
+                    return;
+            }
+    #endif
         }
+        #ifdef DEBUG_FILTER_JOIN
+          static int timesHere = 0;
+          timesHere++;
+        #endif
 
-        debug_printf("\tDid not match any association, nulling row for stage=%d on %d id=%lu.\n",  thisStageNum, foreignTableIdxsByStage[thisStageNum], foreignRecordId);
+        record_ids_association_info thisStageAssociationInfo;
 
-        theseMatchedIds = NO_IDS;
+        thisStageAssociationInfo = recordIdsAssociationInfoByStage[ thisStageNum ];
 
-        numAssociatedIds = 1;
+        record_id_t  *theseMatchedIds;
+        size_t        numAssociatedIds;
 
-        debug_printf("\t\tLEFT Join at stage %d, continuing to set a 0 id\n", thisStageNum);
+        theseMatchedIds = thisStageAssociationInfo.assocValueIdxToMatchedIds[ foreignRecordIdIdx ];
+
+        if ( likely(theseMatchedIds ))
+            numAssociatedIds = thisStageAssociationInfo.numMatchedIdsByValueIdx[ foreignRecordIdIdx ];
+        else
+            numAssociatedIds = 0;
+
+        debug_printf("XXX: numAssociatedIds is %lu\n", numAssociatedIds );
+
+        bool          matchedAnyLocalIds;
 
 
-#if 0
-        if ( thisJoinType != EAGLE_JOIN_TYPE_OUTER_LEFT && thisJoinType != EAGLE_JOIN_TYPE_OUTER_RIGHT )
+        static record_id_t NO_IDS[1] = { 0 };
+
+        #ifdef DEBUG_FILTER_JOIN
+
+          fprintf(stderr, "Times here: %d\n", timesHere);
+          fprintf(stderr, "Stage: %d\n", thisStageNum);
+          fflush(stderr); // flush because we switch from fprintf to pt_print here
+
+          pt_print_stderr(PT_STATSTR("\tCurrent id list is: "));
+          for ( uint32_t i=0; i < thisStageNum; i++ )
+          {
+              pt_print_stderr(PT_UINT64( curRecordIdList[i] ), PT_STATSTR(", ") );
+          }
+          pt_print_stderr(PT_STATSTR("\n\t\tIndexes at: "));
+          for ( uint32_t i=0; i < thisStageNum; i++ )
+          {
+              pt_print_stderr(PT_UINT64( curRecordIdIdxList[i] ), PT_STATSTR(", ") );
+          }
+          pt_print_stderr(PT_STATSTR("\n\n"));
+
+          if ( timesHere == 186 )
+          {
+              fprintf(stderr, "At 142.\n");
+          }
+
+        #endif
+
+        matchedAnyLocalIds = !!( theseMatchedIds != NULL );
+
+        #ifdef DEBUG_FILTER_JOIN
+          fprintf(stderr, "\tMatched %lu ids\n", numAssociatedIds);
+        #endif
+
+        if ( !matchedAnyLocalIds )
         {
-            #ifdef DEBUG_FILTER_JOIN
-              fprintf(stderr, "\t\tNo ids, INNER JOIN, Dropping row.\n");
-            #endif
-            return;
+
+            if ( thisJoinType == EAGLE_JOIN_TYPE_INNER )
+            {
+                debug_printf("\tDid not match any association, dropping row for stage=%d on %d id=%lu.\n", thisStageNum, foreignTableIdxsByStage[thisStageNum], foreignRecordId);
+                continue;
+            }
+
+            debug_printf("\tDid not match any association, nulling row for stage=%d on %d id=%lu.\n",  thisStageNum, foreignTableIdxsByStage[thisStageNum], foreignRecordId);
+
+            theseMatchedIds = NO_IDS;
+
+            numAssociatedIds = 1;
+
+            debug_printf("\t\tLEFT Join at stage %d, continuing to set a 0 id\n", thisStageNum);
+
+
+    #if 0
+            if ( thisJoinType != EAGLE_JOIN_TYPE_OUTER_LEFT && thisJoinType != EAGLE_JOIN_TYPE_OUTER_RIGHT )
+            {
+                #ifdef DEBUG_FILTER_JOIN
+                  fprintf(stderr, "\t\tNo ids, INNER JOIN, Dropping row.\n");
+                #endif
+                return;
+            }
+
+            // Left join
+            if ( thisJoinType == EAGLE_JOIN_TYPE_OUTER_LEFT )
+            {
+            }
+    #endif
         }
 
-        // Left join
-        if ( thisJoinType == EAGLE_JOIN_TYPE_OUTER_LEFT )
-        {
-        }
-#endif
-    }
+        _EagleFilterJoin_TertiaryJoinOnRequiredIds_List requiredTertiaryJoinsByThisStage;
 
-    _EagleFilterJoin_TertiaryJoinOnRequiredIds_List requiredTertiaryJoinsByThisStage;
+        requiredTertiaryJoinsByThisStage = tertiaryJoinOnRequiredIdsByStage[ thisStageNum ];
 
-    requiredTertiaryJoinsByThisStage = tertiaryJoinOnRequiredIdsByStage[ thisStageNum ];
+        record_id_t *matchedRecordIdsList;
+        size_t numMatchedRecordIdsList;
 
-    record_id_t *matchedRecordIdsList;
-    size_t numMatchedRecordIdsList;
+        record_id_t *matchedRecordIdIdxsList;
 
-    record_id_t *matchedRecordIdIdxsList;
-
-    numMatchedRecordIdsList = 0;
-
-    EagleSet_PositiveUnique64_AddlDataMap * recordIdToIdxMap;
-
-    recordIdToIdxMap = recordIdToIdxMapByStage[ thisStageNum ];
-
-    // TODO: Instead of iterating over the union combined ids, iterate over the raw association IDS, form our logic, and finally NULL if matchedWhere or drop row if ! matchedWhere
-
-    if ( matchedAnyLocalIds == true )
-    {
-        matchedRecordIdsList = alloca( sizeof(record_id_t) * numAssociatedIds );
-        matchedRecordIdIdxsList = alloca( sizeof(record_id_t) * numAssociatedIds );
         numMatchedRecordIdsList = 0;
 
-        bool hadANullMatch = false;
+        EagleSet_PositiveUnique64_AddlDataMap * recordIdToIdxMap;
 
-        size_t baseIdxOffset;
+        recordIdToIdxMap = recordIdToIdxMapByStage[ thisStageNum ];
 
-        baseIdxOffset = theseMatchedIds - thisStageAssociationInfo.recordIds;
+        // TODO: Instead of iterating over the union combined ids, iterate over the raw association IDS, form our logic, and finally NULL if matchedWhere or drop row if ! matchedWhere
 
-        debug_printf(" baseIdxOffset is %lu\n", baseIdxOffset );
-
-
-
-        for ( size_t finalMatchIdx=0; finalMatchIdx < numAssociatedIds; finalMatchIdx++ )
+        if ( matchedAnyLocalIds == true )
         {
-            record_id_t thisMatchedId;
-            size_t      thisMatchedIdIdx;
+            matchedRecordIdsList = je_malloc( sizeof(record_id_t) * numAssociatedIds );
+            matchedRecordIdIdxsList = je_malloc( sizeof(record_id_t) * numAssociatedIds );
+            numMatchedRecordIdsList = 0;
 
-            thisMatchedId = theseMatchedIds[ finalMatchIdx ];
+            bool hadANullMatch = false;
 
-            debug_printf("Starting with this matched ID %lu\n", thisMatchedId );
+            size_t baseIdxOffset;
 
-            bool didFindId;
+            baseIdxOffset = theseMatchedIds - thisStageAssociationInfo.recordIds;
 
-            // NEED TO GET RID OF THIS
-
-            thisMatchedIdIdx = eagleset_positiveunique64_addldata_map_get_addl_data_for_number( recordIdToIdxMap, thisMatchedId );
-
-            debug_printf("\tMatched index as %lu\n", thisMatchedIdIdx );
-
-            didFindId = ! ( thisMatchedIdIdx == EAGLESET_NO_RESULT_SENTINAL );
+            debug_printf(" baseIdxOffset is %lu\n", baseIdxOffset );
 
 
-#if 1
-            if ( !didFindId )
+
+            for ( size_t finalMatchIdx=0; finalMatchIdx < numAssociatedIds; finalMatchIdx++ )
             {
-             //   if ( thisJoinType == EAGLE_JOIN_TYPE_INNER )
-             //   {
-                    debug_printf("\t\tNo index match for associated id %lu, skipping row.\n", thisMatchedId );
-                    continue;
-             /*   }
-                else
+                record_id_t thisMatchedId;
+                size_t      thisMatchedIdIdx;
+
+                thisMatchedId = theseMatchedIds[ finalMatchIdx ];
+
+                debug_printf("Starting with this matched ID %lu\n", thisMatchedId );
+
+                bool didFindId;
+
+                // NEED TO GET RID OF THIS
+
+                thisMatchedIdIdx = eagleset_positiveunique64_addldata_map_get_addl_data_for_number( recordIdToIdxMap, thisMatchedId );
+
+                debug_printf("\tMatched index as %lu\n", thisMatchedIdIdx );
+
+                didFindId = ! ( thisMatchedIdIdx == EAGLESET_NO_RESULT_SENTINAL );
+
+
+    #if 1
+                if ( !didFindId )
                 {
-                    debug_printf("\t\tNo index match for associated id %lu, left join so nulling row.\n");
-                    foreignMatchedId = 0;
-                    foreignMatchedIdIdx = 0;
-                    hadANullMatch = true;
-                }
-              */
-            }
-#endif
-            #ifdef DEBUG_FILTER_JOIN
-            if ( prevRecordIdsByTable[ thisStageNum ].recordIds[thisMatchedIdIdx] != thisMatchedId )
-            {
-                fprintf(stderr, "Corrupt index mapping on %d! Expected value at index %lu to be %lu but it was %lu\n",
-                                    thisStageNum, thisMatchedIdIdx, thisMatchedId, prevRecordIdsByTable[ thisStageNum ].recordIds[thisMatchedIdIdx]);
-                exit(1);
-            }
-            #endif
-
-            {
-                bool matchedTertiaryFilter;
-
-
-                matchedTertiaryFilter = _eagle_filter_join_expand_row_stage__tertiaryFilterMatches( thisStageNum, thisMatchedId, curRecordIdList, requiredTertiaryJoinsByThisStage );
-
-                if ( ! matchedTertiaryFilter )
-                {
-                    debug_printf("\t\tthis ID %lu did NOT match  tertiary filter\n", thisMatchedId );
-
-                    // IS this right? or do we need to drop all?
-                    if ( thisJoinType == EAGLE_JOIN_TYPE_INNER )
-                    {
-                        debug_printf("\t\t\t%lu Did not match tertiary filter, inner, dropping row.\n", thisMatchedId);
+                 //   if ( thisJoinType == EAGLE_JOIN_TYPE_INNER )
+                 //   {
+                        debug_printf("\t\tNo index match for associated id %lu, skipping row.\n", thisMatchedId );
                         continue;
-                    }
+                 /*   }
                     else
                     {
-                        if ( hadANullMatch )
+                        debug_printf("\t\tNo index match for associated id %lu, left join so nulling row.\n");
+                        foreignMatchedId = 0;
+                        foreignMatchedIdIdx = 0;
+                        hadANullMatch = true;
+                    }
+                  */
+                }
+    #endif
+                #ifdef DEBUG_FILTER_JOIN
+                if ( prevRecordIdsByTable[ thisStageNum ].recordIds[thisMatchedIdIdx] != thisMatchedId )
+                {
+                    fprintf(stderr, "Corrupt index mapping on %d! Expected value at index %lu to be %lu but it was %lu\n",
+                                        thisStageNum, thisMatchedIdIdx, thisMatchedId, prevRecordIdsByTable[ thisStageNum ].recordIds[thisMatchedIdIdx]);
+                    exit(1);
+                }
+                #endif
+
+                {
+                    bool matchedTertiaryFilter;
+
+
+                    matchedTertiaryFilter = _eagle_filter_join_expand_row_stage__tertiaryFilterMatches( thisStageNum, thisMatchedId, curRecordIdList, requiredTertiaryJoinsByThisStage );
+
+                    if ( ! matchedTertiaryFilter )
+                    {
+                        debug_printf("\t\tthis ID %lu did NOT match  tertiary filter\n", thisMatchedId );
+
+                        // IS this right? or do we need to drop all?
+                        if ( thisJoinType == EAGLE_JOIN_TYPE_INNER )
                         {
-                            debug_printf("\t\t\tAlready have a NULL match on this rowset, skipping more nulls.\n");
+                            debug_printf("\t\t\t%lu Did not match tertiary filter, inner, dropping row.\n", thisMatchedId);
                             continue;
                         }
-                        hadANullMatch = true;
-                        thisMatchedId = 0;
-                        thisMatchedIdIdx = 0;
-                        debug_printf("\t\t\t%lu Did not match ON filter, left, nulling row.\n", thisMatchedId);
+                        else
+                        {
+                            if ( hadANullMatch )
+                            {
+                                debug_printf("\t\t\tAlready have a NULL match on this rowset, skipping more nulls.\n");
+                                continue;
+                            }
+                            hadANullMatch = true;
+                            thisMatchedId = 0;
+                            thisMatchedIdIdx = 0;
+                            debug_printf("\t\t\t%lu Did not match ON filter, left, nulling row.\n", thisMatchedId);
+                        }
+
                     }
 
                 }
 
+                debug_printf("  Passing this ID %lu as matched id # %lu\n", thisMatchedId, numMatchedRecordIdsList );
+
+                matchedRecordIdIdxsList[ numMatchedRecordIdsList ] = thisMatchedIdIdx;
+                matchedRecordIdsList[ numMatchedRecordIdsList++ ] = thisMatchedId;
             }
 
-            debug_printf("  Passing this ID %lu as matched id # %lu\n", thisMatchedId, numMatchedRecordIdsList );
-
-            matchedRecordIdIdxsList[ numMatchedRecordIdsList ] = thisMatchedIdIdx;
-            matchedRecordIdsList[ numMatchedRecordIdsList++ ] = thisMatchedId;
+            if ( numMatchedRecordIdsList == 0 )
+            {
+                continue;
+            }
         }
-
-        if ( numMatchedRecordIdsList == 0 )
+        else
         {
-            goto _free_and_exit;
+            matchedRecordIdsList = NO_IDS;
+            matchedRecordIdIdxsList = NO_IDS;
+
+            /* This is a NULL match */
+            numMatchedRecordIdsList = 1;
         }
+
+        debug_printf("After ON filtering, we have %lu records.\n", numMatchedRecordIdsList );
+
+        bool isFinalStage;
+
+        isFinalStage = thisStageNum == numTables - 1;
+
+
+        if ( isFinalStage )
+        {
+
+            // This is not right. The excluded check should be done after a successful ON match to further validate the ON for unrelated fields. NULL on left join if failed, otherwise row. discard of inner join.
+            // If we are the final stage, add the rows
+            if ( RECORD_ID_LIST_SIZE(newMainRecordIds) + numAssociatedIds >= newMainRecordIdsSize )
+            {
+                size_t newMaxRows;
+
+                newMaxRows = (RECORD_ID_LIST_SIZE(newMainRecordIds) + numAssociatedIds) * 2;
+
+                newMainRecordIds.recordIds = je_realloc( newMainRecordIds.recordIds, sizeof(record_id_t) * newMaxRows);
+                recordIdsPerRow = je_realloc( recordIdsPerRow, sizeof(record_id_t *) * newMaxRows );
+
+//                *outRecordIdsPerRow = recordIdsPerRow;
+
+                newMainRecordIdsSize = newMaxRows;
+
+            }
+
+            size_t nextRowNum;
+            size_t firstRowNum;
+
+            nextRowNum = RECORD_ID_LIST_SIZE(newMainRecordIds);
+
+            firstRowNum = nextRowNum;
+
+            record_id_t curMainRecordId;
+
+            curMainRecordId = curRecordIdList[0];
+
+            record_id_t previousMatches[ thisStageNum ];
+
+
+            for ( size_t newRowIdx=0; newRowIdx < numMatchedRecordIdsList; newRowIdx++ )
+            {
+                size_t thisRowIdx = nextRowNum + newRowIdx;
+                RECORD_ID_LIST_ITEM( newMainRecordIds, thisRowIdx ) = curMainRecordId;
+            }
+
+            RECORD_ID_LIST_SIZE( newMainRecordIds) = nextRowNum + numMatchedRecordIdsList;
+
+
+
+            for ( size_t finalMatchIdx=0; finalMatchIdx < numMatchedRecordIdsList; finalMatchIdx++ )
+            {
+                record_id_t finalMatchedId;
+
+                finalMatchedId = matchedRecordIdsList[ finalMatchIdx ];
+
+                debug_printf("\t\t  Matched final id: %lu\n", finalMatchedId);
+
+                curRecordIdList[ thisStageNum ] = finalMatchedId;
+
+                recordIdsPerRow[nextRowNum] = je_malloc( sizeof(record_id_t) * (thisStageNum + 1) );
+
+                memcpy( recordIdsPerRow[ nextRowNum ], curRecordIdList, (thisStageNum + 1) * sizeof(record_id_t) );
+
+
+                debug_printf("\t\tAssociating final record id %lu on table %d row %d\n", finalMatchedId, thisStageNum, nextRowNum );
+
+                nextRowNum++;
+            }
+
+
+//            je_free( frame->nextMatchedIds );
+//            je_free( frame->nextMatchedIdIdxs );
+
+//            stackSize--;
+
+            if ( likely(matchedAnyLocalIds ))
+            {
+                je_free( matchedRecordIdsList );
+                je_free( matchedRecordIdIdxsList );
+            }
+
+        }
+        else
+        {
+
+            stack[stackSize++] = (_ExpandRowStageFrame) { .stageNum = thisStageNum + 1, .nextMatchedIds = matchedRecordIdsList, .nextMatchedIdIdxs = matchedRecordIdIdxsList, .numNextMatchedIds = numMatchedRecordIdsList, .didLoadNext=matchedAnyLocalIds };
+
+#if 0
+            // If we are not the final stage, move onto the next stage per id idx
+            for ( size_t thisMatchIdx=0; thisMatchIdx < numMatchedRecordIdsList; thisMatchIdx++ )
+            {
+                record_id_t thisMatchedId;
+                size_t      thisMatchedIdIdx;
+
+                thisMatchedId = matchedRecordIdsList[ thisMatchIdx ];
+                thisMatchedIdIdx  = matchedRecordIdIdxsList[ thisMatchIdx ];
+                curRecordIdList[thisStageNum] = thisMatchedId;
+                curRecordIdIdxList[thisStageNum] = thisMatchedIdIdx;
+
+                stack[stackSize++] = (_ExpandRowStageFrame){ .stageNum = thisStageNum + 1 };
+//                _eagle_filter_join_expand_row_stage( expandRowStageData, thisStageNum + 1, outRecordIdsPerRow );
+            }
+#endif
+        }
+
+    _free_and_exit:
+
+    //    je_free( matchedRecordIdsList );
+
+
     }
-    else
-    {
-        matchedRecordIdsList = NO_IDS;
-        matchedRecordIdIdxsList = NO_IDS;
 
-        /* This is a NULL match */
-        numMatchedRecordIdsList = 1;
-    }
-
-    debug_printf("After ON filtering, we have %lu records.\n", numMatchedRecordIdsList );
-
-    bool isFinalStage;
-
-    isFinalStage = thisStageNum == numTables - 1;
-
-
-    if ( isFinalStage )
-    {
-
-        // This is not right. The excluded check should be done after a successful ON match to further validate the ON for unrelated fields. NULL on left join if failed, otherwise row. discard of inner join.
-        // If we are the final stage, add the rows
-        if ( *outNumRows + numAssociatedIds >= *outMaxRows )
-        {
-            size_t newMaxRows;
-
-            newMaxRows = (*outNumRows + numAssociatedIds) * 2;
-
-            outNewMainRecordIds->recordIds = je_realloc( outNewMainRecordIds->recordIds, sizeof(record_id_t) * newMaxRows);
-            recordIdsPerRow = je_realloc( recordIdsPerRow, sizeof(record_id_t *) * newMaxRows );
-
-            *outRecordIdsPerRow = recordIdsPerRow;
-
-            *outMaxRows = newMaxRows;
-
-        }
-
-        record_id_t_list newMainRecordIds;
-
-        newMainRecordIds = *outNewMainRecordIds;
-
-        size_t nextRowNum;
-        size_t firstRowNum;
-
-        nextRowNum = RECORD_ID_LIST_SIZE(newMainRecordIds);
-
-        firstRowNum = nextRowNum;
-
-        record_id_t curMainRecordId;
-
-        curMainRecordId = curRecordIdList[0];
-
-        record_id_t previousMatches[ thisStageNum ];
-
-
-        for ( size_t newRowIdx=0; newRowIdx < numMatchedRecordIdsList; newRowIdx++ )
-        {
-            size_t thisRowIdx = nextRowNum + newRowIdx;
-            RECORD_ID_LIST_ITEM( newMainRecordIds, thisRowIdx ) = curMainRecordId;
-        }
-
-        RECORD_ID_LIST_SIZE( newMainRecordIds) = nextRowNum + numMatchedRecordIdsList;
-
-        *outNewMainRecordIds = newMainRecordIds;
-
-
-        for ( size_t finalMatchIdx=0; finalMatchIdx < numMatchedRecordIdsList; finalMatchIdx++ )
-        {
-            record_id_t finalMatchedId;
-
-            finalMatchedId = matchedRecordIdsList[ finalMatchIdx ];
-
-            debug_printf("\t\t  Matched final id: %lu\n", finalMatchedId);
-
-            curRecordIdList[ thisStageNum ] = finalMatchedId;
-
-            recordIdsPerRow[nextRowNum] = je_malloc( sizeof(record_id_t) * (thisStageNum + 1) );
-
-            memcpy( recordIdsPerRow[ nextRowNum ], curRecordIdList, (thisStageNum + 1) * sizeof(record_id_t) );
-
-
-            debug_printf("\t\tAssociating final record id %lu on table %d row %d\n", finalMatchedId, thisStageNum, nextRowNum );
-
-            nextRowNum++;
-        }
-
-        *outNumRows = nextRowNum;
-
-    }
-    else
-    {
-
-        // If we are not the final stage, move onto the next stage per id idx
-        for ( size_t thisMatchIdx=0; thisMatchIdx < numMatchedRecordIdsList; thisMatchIdx++ )
-        {
-            record_id_t thisMatchedId;
-            size_t      thisMatchedIdIdx;
-
-            thisMatchedId = matchedRecordIdsList[ thisMatchIdx ];
-            thisMatchedIdIdx  = matchedRecordIdIdxsList[ thisMatchIdx ];
-            curRecordIdList[thisStageNum] = thisMatchedId;
-            curRecordIdIdxList[thisStageNum] = thisMatchedIdIdx;
-
-            _eagle_filter_join_expand_row_stage( expandRowStageData, thisStageNum + 1, outRecordIdsPerRow );
-        }
-    }
-
-_free_and_exit:
-
-//    je_free( matchedRecordIdsList );
+    *outNewMainRecordIds = newMainRecordIds;
+    *outNumRows = RECORD_ID_LIST_SIZE(newMainRecordIds);
+    *outRecordIdsPerRow = recordIdsPerRow;
 
 }
+
 
 static record_id_t ** eagle_filter_join_gather_rows ( EagleFilterJoin_ProcessData *joinProcessData,
                 record_ids_association_info *recordIdsAssociationInfoByStage,
@@ -4408,11 +4497,13 @@ static record_id_t ** eagle_filter_join_gather_rows ( EagleFilterJoin_ProcessDat
                                                                 .curRecordIdIdxList          = curRecordIdIdxList,
                                                                 .curRecordIdList             = curRecordIdList,
                                                                 .outNewMainRecordIds         = outNewMainRecordIds,
-                                                                .outMaxRows                  = & maxMainRecordIds,
                                                                 .outNumRows                  = outNumRows
     };
 
-    for ( size_t mainRecordIdsIdx = 0; mainRecordIdsIdx < numMainRecordIds; mainRecordIdsIdx++ )
+
+    _eagle_filter_join_expand_row_stage( expandRowStageData, 0, &recordIdsPerRow );
+
+/*    for ( size_t mainRecordIdsIdx = 0; mainRecordIdsIdx < numMainRecordIds; mainRecordIdsIdx++ )
     {
         record_id_t mainRecordId;
 
@@ -4431,7 +4522,7 @@ static record_id_t ** eagle_filter_join_gather_rows ( EagleFilterJoin_ProcessDat
         _eagle_filter_join_expand_row_stage( expandRowStageData, nextStageNum, & recordIdsPerRow );
 
     }
-
+*/
     return recordIdsPerRow;
 
 }
