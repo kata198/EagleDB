@@ -6274,6 +6274,11 @@ void   _handle_calculation_fills( EagleSearchResult *searchResult, EagleTableFie
 
     }
 
+    for ( uint32_t calculationFieldNum=0; calculationFieldNum < numCalculationFields; calculationFieldNum++ )
+    {
+        je_free( compiledExpressions[ calculationFieldNum ] );
+    }
+
 }
 
 EagleSearchResult *eagledb_search_with_filters(EagleDB *eagleDB, sized_ptr_t tableName, EagleQueryComponent_List selectComponents, uint64_t *componentAliases, uint64_t *tableAliasFastHashes,
