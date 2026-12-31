@@ -53,6 +53,8 @@ typedef struct
 
     EagleDynamicBuffer_Block *blocks;
 
+    EagleDynamicBuffer_Block *curSourceBlock;
+
 } EagleDynamicBuffer;
 
 #define EAGLE_DYNAMIC_BUFFER_DEFAULT_MAX_BLOCKS 2

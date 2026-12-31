@@ -60,6 +60,8 @@ EagleDynamicBuffer * eagle_dynamic_buffer_create( size_t blockSize )
     firstBlock->sizeRemaining = blockSize;
     firstBlock->startPtr = firstBlock->nextPtr = je_malloc( blockSize );
 
+    ret->curSourceBlock = firstBlock;
+
     return ret;
 
 }
@@ -86,35 +88,27 @@ void eagle_dynamic_buffer_destroy( EagleDynamicBuffer *dynamicBuffer )
 
 void * eagle_dynamic_buffer_alloc( EagleDynamicBuffer *dynamicBuffer, size_t allocSize )
 {
-    EagleDynamicBuffer_Block *thisBlock;
 
+    EagleDynamicBuffer_Block *curSourceBlock;
 
-    thisBlock = & dynamicBuffer->blocks[0];
+    curSourceBlock = dynamicBuffer->curSourceBlock;
 
     size_t numBlocks;
 
     numBlocks = dynamicBuffer->numBlocks;
 
-    size_t curBlockNum = 0;
-
     char *ret;
 
     allocSize = align_size64(allocSize);
 
-    do
+    if ( likely(curSourceBlock->sizeRemaining >= allocSize ) )
     {
-        if ( likely(thisBlock->sizeRemaining >= allocSize ) )
-        {
-            ret = thisBlock->nextPtr;
-            thisBlock->nextPtr += allocSize;
-            thisBlock->sizeRemaining -= allocSize;
+        ret = curSourceBlock->nextPtr;
+        curSourceBlock->nextPtr += allocSize;
+        curSourceBlock->sizeRemaining -= allocSize;
 
-            return ret;
-        }
-
-        thisBlock = & dynamicBuffer->blocks[ ++curBlockNum ];
-
-    }  while ( curBlockNum < numBlocks );
+        return ret;
+    }
 
     // Maybe this should move to the start of the function so we don't run through the list for a large alloc...
     //   I don't think a large alloc is likely though
@@ -122,10 +116,10 @@ void * eagle_dynamic_buffer_alloc( EagleDynamicBuffer *dynamicBuffer, size_t all
 
     neededSize = dynamicBuffer->blockSize;
 
-    if ( allocSize > neededSize )
-        neededSize = allocSize;
+    if ( unlikely(allocSize > neededSize * .9 )) // If one big allocation bigger than our block size, add some room
+        neededSize += allocSize;
 
-    if ( curBlockNum >= dynamicBuffer->maxBlocks )
+    if ( dynamicBuffer->numBlocks + 1 >= dynamicBuffer->maxBlocks )
     {
         size_t newMaxBlocks;
 
@@ -134,14 +128,20 @@ void * eagle_dynamic_buffer_alloc( EagleDynamicBuffer *dynamicBuffer, size_t all
 
         dynamicBuffer->maxBlocks = newMaxBlocks;
 
-        thisBlock = & dynamicBuffer->blocks[ numBlocks ];
     }
 
-    thisBlock->sizeRemaining = neededSize - allocSize;
+    // Move onto the next block
+    curSourceBlock = & dynamicBuffer->blocks[ numBlocks ];
+    curSourceBlock->sizeRemaining = neededSize - allocSize;
     
-    ret = thisBlock->startPtr = thisBlock->nextPtr = je_malloc( neededSize );
+    ret = curSourceBlock->startPtr = je_malloc( neededSize );
 
-    thisBlock->nextPtr += allocSize;
+    curSourceBlock->nextPtr = ret + allocSize;
+
+    // Move the cur source block to our new block
+    dynamicBuffer->curSourceBlock = curSourceBlock;
+
+    curSourceBlock->nextPtr += allocSize;
 
     dynamicBuffer->numBlocks++;
 
