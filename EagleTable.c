@@ -6064,6 +6064,9 @@ size_t eagletable_delete_records_by_ids(EagleTable *table, record_id_t_list reco
 
     // Remove the record ids from the global list of ids
 
+    // recordsInfo is guarded by the idMutex lock
+    pthread_mutex_lock( & table->locks.idMutex );
+
     EagleTable_RecordsInfo recordsInfoLcl = *(table->recordsInfo);
 
     record_id_t *curAllIdsPtr = recordsInfoLcl.recordIds;
@@ -6080,7 +6083,9 @@ size_t eagletable_delete_records_by_ids(EagleTable *table, record_id_t_list reco
         curAllIdsPtr++;
     }
 
-    // Should we regenerate the list?
+    pthread_mutex_unlock( & table->locks.idMutex );
+
+    // Should we regenerate the list? We already hold the lock.. but a bunch of rapid deletes could create too much churn.
 
 
     // Loop again to remove the indexes this time
