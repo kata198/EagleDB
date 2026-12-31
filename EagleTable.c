@@ -4033,6 +4033,10 @@ EagleTableRecord eagletable_record_recreate_with_new_fields( EagleTableRecord *o
 
     existingRecordFieldHashToIdxMap = eagleset_positiveunique64_addldata_map_create( oldRecord.fieldNameFastHashPositions, numOldFields, fieldOrder );
 
+    void **fieldPtrsToFree;
+    size_t numFieldPtrsToFree = 0;
+
+    fieldPtrsToFree = je_malloc( sizeof(void*) * U64_LIST_SIZE(allLeftFieldNameFastHashes) ); // also could be numOldFields, it's actually the MIN of the two but that adds a branch so pick the always-correct size
 
     // Create a local max-sized pointer array on the stack, we will copy into the heap when we know our final number
     hashed_sized_ptr_t *changedIndexedFieldDataLcl[ U64_LIST_SIZE(allLeftFieldNameFastHashes) ];
@@ -4572,6 +4576,9 @@ EagleTableRecord eagletable_record_recreate_with_new_fields( EagleTableRecord *o
         newFieldNameFastHashPositions[ destFieldIdx ] = oldFieldNameFastHashPositions[ sourceFieldIdx ];
         HASHED_SIZED_PTR_LIST_ITEM( newFields, destFieldIdx ) = updatedFields[ sourceFieldIdx ];
 
+        fieldPtrsToFree[ numFieldPtrsToFree++ ] = HASHED_SIZED_PTR_LIST_ITEM_PTR( oldFields, sourceFieldIdx);
+
+
         // We changed the value. Check if it was an indexed field:
 
 
@@ -4666,6 +4673,17 @@ EagleTableRecord eagletable_record_recreate_with_new_fields( EagleTableRecord *o
 
     *outChangedFieldsByIndex    = changedFieldsByIndex;
     *outNumChangedFieldsByIndex = numChangedFieldsByIndex;
+
+
+    if ( unlikely(numFieldPtrsToFree == 0 ) )
+    {
+        je_free(fieldPtrsToFree);
+        *outFieldPtrsToFree = (sized_ptr_t) {0};
+    }
+    else
+    {
+        *outFieldPtrsToFree = sized_ptr_t_create( fieldPtrsToFree, numFieldPtrsToFree );
+    }
 
     return newRecord;
 
@@ -5076,6 +5094,22 @@ size_t eagletable_update_records_by_ids(EagleTable *table, record_id_t_list reco
         numRecordsUpdated += 1;
 
         je_free(changedFieldsByIndex);
+
+        void **fieldPtrsToFreeData;
+        size_t numFieldPtrsToFree;
+
+        numFieldPtrsToFree = SIZED_PTR_SIZE(fieldPtrsToFree);
+
+        fieldPtrsToFreeData = SIZED_PTR_AS( fieldPtrsToFree, void**);
+
+        /* Now, queue the old field data to free on delayed free */
+        for ( size_t fieldPtrToFreeIdx = 0; fieldPtrToFreeIdx < numFieldPtrsToFree; fieldPtrToFreeIdx++ )
+        {
+            eagle_delayedfree( delayedFreeQueue, fieldPtrsToFreeData[ fieldPtrToFreeIdx ], je_free, 23 );
+        }
+
+        je_free(fieldPtrsToFreeData); // either NULL or valid
+
 
     } // for each record id
 
