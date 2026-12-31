@@ -5148,7 +5148,7 @@ static EagleTableRecord_Field *** _eagledb_rows_split_into_distinct_multi( Eagle
 }
 
 
-static bool _eagledb_sort_rows(EagleTable **allTables, uint64_t_list allTableFastHashesList, EagleTableRecord_Field **matchedRecords, size_t numMatchedRecords, size_t limitNumRecords, EagleSchema_Field_Type *selectComponentFieldTypes, size_t numSelectComponents, EagleTableFieldMap *tableFieldMap,
+static bool _eagledb_sort_rows(EagleTable **allTables, uint64_t_list allTableFastHashesList, EagleTableRecord_Field **matchedRecords, size_t numMatchedRecords, EagleLimit_Info limitInfo, EagleSchema_Field_Type *selectComponentFieldTypes, size_t numSelectComponents, EagleTableFieldMap *tableFieldMap,
                                                 uint64_t *componentAliases, EagleSortBy_Field_List *sortByFieldsList, size_t *outNumMatchedRecords )
 {
 
@@ -5156,10 +5156,22 @@ static bool _eagledb_sort_rows(EagleTable **allTables, uint64_t_list allTableFas
 
     size_t maxResultRows;
 
+    size_t limitNumRecords;
+    size_t offsetResultsBy;
+
+    limitNumRecords = limitInfo.limitNumRecords;
+    offsetResultsBy = limitInfo.offsetResultsBy;
+
     if ( limitNumRecords != 0 )
+    {
         maxResultRows = limitNumRecords < numMatchedRecords ? limitNumRecords : numMatchedRecords;
+        // If set have an offset, we need to increase the limit to include the offset records, we will discard after this function
+        if ( offsetResultsBy > 0 )
+            maxResultRows += offsetResultsBy;
+    }
     else
         maxResultRows = numMatchedRecords;
+
 
     EagleTableRecord_Field ** sortedRows;
 
@@ -5649,7 +5661,7 @@ void eagledb_filter_hash_and_populate_tablefield_map( EagleTableFieldMap *tableF
 }
 
 EagleSearchResult *eagledb_join_with_filters(EagleDB *eagleDB, sized_ptr_t tableName,
-        EagleFilter *filter, EagleJoin_List *joins, EagleSortBy_Field_List *sortByFieldsList, size_t limitNumRecords,
+        EagleFilter *filter, EagleJoin_List *joins,
 
         EagleTableFieldMap *selectFieldMap,
         EagleTableFieldMap *filterFieldMap,
@@ -6265,7 +6277,7 @@ void   _handle_calculation_fills( EagleSearchResult *searchResult, EagleTableFie
 }
 
 EagleSearchResult *eagledb_search_with_filters(EagleDB *eagleDB, sized_ptr_t tableName, EagleQueryComponent_List selectComponents, uint64_t *componentAliases, uint64_t *tableAliasFastHashes,
-        EagleFilter *filter, EagleJoin_List *joins, EagleSortBy_Field_List *sortByFieldsList, EagleQueryComponent_List *groupByComponents, size_t limitNumRecords, EagleSchema_Field_Type *outFieldTypes)
+        EagleFilter *filter, EagleJoin_List *joins, EagleSortBy_Field_List *sortByFieldsList, EagleQueryComponent_List *groupByComponents, EagleLimit_Info limitInfo, EagleSchema_Field_Type *outFieldTypes)
 {
 
     EagleTableRecord_Field **matchedRecords;
@@ -6629,6 +6641,10 @@ EagleSearchResult *eagledb_search_with_filters(EagleDB *eagleDB, sized_ptr_t tab
 
     bool isAggregateOrGroup = numSelectAggregates | (uint64_t)groupByComponents;
 
+    size_t limitNumRecords = limitInfo.limitNumRecords;
+    size_t offsetResultsBy = limitInfo.offsetResultsBy;
+
+
     EagleSearchResult *searchResult;
 
     if ( joins != NULL )
@@ -6636,7 +6652,7 @@ EagleSearchResult *eagledb_search_with_filters(EagleDB *eagleDB, sized_ptr_t tab
         ////////////////////////////////////////////////
         ////////////  SPLIT TO JOINS FUNC  /////////////
         ////////////////////////////////////////////////
-        searchResult = eagledb_join_with_filters( eagleDB, tableName, filter, joins, sortByFieldsList, limitNumRecords,
+        searchResult = eagledb_join_with_filters( eagleDB, tableName, filter, joins,
                         selectFieldMap, filterFieldMap, allTableFastHashes, tableAliasFastHashes, allTables, &numMatchedRecords, &matchedRecordIds);
 
         get_time_ms( mainTimestamps[2] );
@@ -6874,7 +6890,7 @@ EagleSearchResult *eagledb_search_with_filters(EagleDB *eagleDB, sized_ptr_t tab
 
             bool sortSuccess;
 
-            sortSuccess = _eagledb_sort_rows( allTables, allTableFastHashesList, searchResult->rows, numMatchedRecords, limitNumRecords, selectComponentFieldTypes, numSelectComponents, tableFieldMap, componentAliases, sortByFieldsList, &numMatchedRecords );
+            sortSuccess = _eagledb_sort_rows( allTables, allTableFastHashesList, searchResult->rows, numMatchedRecords, limitInfo, selectComponentFieldTypes, numSelectComponents, tableFieldMap, componentAliases, sortByFieldsList, &numMatchedRecords );
 
             if ( sortSuccess == false )
             {
@@ -7189,7 +7205,7 @@ EagleSearchResult *eagledb_search_with_filters(EagleDB *eagleDB, sized_ptr_t tab
 
         bool sortSuccess;
 
-        sortSuccess = _eagledb_sort_rows( allTables, uint64_t_list_create(numTables, allTableFastHashes), searchResult->rows, numMatchedRecords, limitNumRecords, selectComponentFieldTypes, numSelectComponents, selectFieldMap, componentAliases, sortByFieldsList, &numMatchedRecords);
+        sortSuccess = _eagledb_sort_rows( allTables, uint64_t_list_create(numTables, allTableFastHashes), searchResult->rows, numMatchedRecords, limitInfo, selectComponentFieldTypes, numSelectComponents, selectFieldMap, componentAliases, sortByFieldsList, &numMatchedRecords);
 
         if ( sortSuccess == false )
         {
@@ -7199,11 +7215,55 @@ EagleSearchResult *eagledb_search_with_filters(EagleDB *eagleDB, sized_ptr_t tab
             return NULL;
         }
 
+        if ( offsetResultsBy > 0 )
+        {
+            // Offset our sorted search results. We could have skipped the sort, but i'd rather branch in the bad case than the happy path.
+            if ( unlikely(numMatchedRecords <= offsetResultsBy ) )
+            {
+                // No results past offset
+                eagle_search_result_free( searchResult );
+                eagle_tablefield_map_destroy( selectFieldMap );
+                eagle_tablefield_map_destroy( filterFieldMap );
+                return NULL;
+            }
+
+            numMatchedRecords -= offsetResultsBy;
+            searchResult->numRows = numMatchedRecords;
+
+            matchedRecords = searchResult->rows = & searchResult->rows[ offsetResultsBy ];
+
+        }
+
     }
     else if ( limitNumRecords != 0 )
     {
         // No sort, so just report the limit as the total
         numMatchedRecords = limitNumRecords < numMatchedRecords ? limitNumRecords : numMatchedRecords;
+
+        if ( unlikely(offsetResultsBy > 0 ) )
+        {
+            goto _handle_offset_nosort;
+
+        }
+
+    }
+    else if ( offsetResultsBy > 0 )
+    {
+        _handle_offset_nosort:
+        if ( unlikely(numMatchedRecords <= offsetResultsBy ) )
+        {
+            // No results past offset
+            eagle_search_result_free( searchResult );
+            eagle_tablefield_map_destroy( selectFieldMap );
+            eagle_tablefield_map_destroy( filterFieldMap );
+            return NULL;
+        }
+
+        numMatchedRecords -= offsetResultsBy;
+        searchResult->numRows = numMatchedRecords;
+
+        matchedRecords = searchResult->rows = & searchResult->rows[ offsetResultsBy ];
+
     }
 
 

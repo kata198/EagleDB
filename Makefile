@@ -153,7 +153,7 @@ EagleDB.o : EagleDB.c ${ALL_HEADERS} EagleLike.h
 test_hashmap.o: test_hashmap.c ${ALL_HEADERS}
 	${CC} ${CFLAGS} -c test_hashmap.c -o test_hashmap.o
 
-test_eagledb.o : test_eagledb.c ${ALL_HEADERS}
+test_eagledb.o : test_eagledb.c ${ALL_HEADERS} EagleLimit.h
 	${CC} ${CFLAGS} -c test_eagledb.c -o test_eagledb.o
 
 ${TEST_EAGLEDB_EXECUTABLE} : test_eagledb.o ${ALL_OBJECTS} ${ALL_HEADERS} ${STATIC_LIBS} ${INCLUDED_FOREIGN_DEPS}
@@ -192,7 +192,7 @@ EagleFortunes.o: EagleFortunes.c EagleFortunes.h
 EagleServer_socket.o : EagleServer.h EagleServer_socket.c EagleServer_common.h
 	${CC} ${CFLAGS} -c EagleServer_socket.c -o EagleServer_socket.o
 
-EagleSQL_common.o: EagleSQL_common.c EagleSQL_common.h
+EagleSQL_common.o: EagleSQL_common.c EagleSQL_common.h EagleLimit.h
 	${CC} ${CFLAGS} -c EagleSQL_common.c -o EagleSQL_common.o
 
 EagleServer.o : EagleServer.h EagleServer_socket.o EagleSQL_common.o EagleServer.c EagleServer_common.h

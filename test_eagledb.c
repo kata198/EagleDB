@@ -45,6 +45,7 @@ SPDX-License-Identifier: GPL-2.0-only
 #include "EagleQueryComponent.h"
 #include "EagleSearchResult.h"
 #include "EagleSort.h"
+#include "EagleLimit.h"
 
 #include "EaglePrint.h"
 
@@ -388,6 +389,9 @@ void *worker_search(void *args)
     limitNumResults = 0;
 #endif
 
+    EagleLimit_Info limitInfo;
+
+    limitInfo = eagle_limitinfo_create( limitNumResults, 0 );
 
     EagleQueryComponent_List *groupByComponents;
 
@@ -406,7 +410,7 @@ void *worker_search(void *args)
                         &mainFilter,
                         NULL, // joins
                         sortByFieldsPtr, groupByComponents,
-                        limitNumResults,
+                        limitInfo,
                         fieldTypes // unused in this old test tool
     );
 

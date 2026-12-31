@@ -27,14 +27,14 @@ SPDX-License-Identifier: GPL-2.0-only
 
 
         Much of this code could use a rewrite, a lot of it is copied-and-pasted around, and a lot of it has changed or been partially refactored throughout development.
-        
+
         It is efficient and performs fine, doesn't show up in profiling at all... but is a bit of a pain to maintain. Uses a ton of gotos and long methods, and weird unpredictable methods.
 
-        Coding style is kinda mixed in this file as well, just because I was so used to camel case function names like parseSomething(). 
+        Coding style is kinda mixed in this file as well, just because I was so used to camel case function names like parseSomething().
 
-        But it does the job very well! Commands are parsed and a common execute**Prefix** command is issued. 
+        But it does the job very well! Commands are parsed and a common execute**Prefix** command is issued.
 
-        
+
       Eventually I plan on designing and implemnting a semi programming language as an extension of SQL, which will be referenced here... something that can do basic determinstic actions off results returned,
         so drivers can be automated instead of a servlet doing "fetch values.... update values....... do this... do that..." just do it all within the engine.
 
@@ -72,10 +72,9 @@ SPDX-License-Identifier: GPL-2.0-only
 #include "EagleFilter.h"
 #include "EagleQueryComponent.h"
 #include "EagleJoin.h"
+#include "EagleLimit.h"
 
 #include "jemalloc_or_slow.h"
-
-#include "EaglePrint.h"
 
 #include "EaglePrint.h"
 
@@ -1381,7 +1380,7 @@ size_t peekahead_get_group_size( char *tmpCursor, bool *outFoundEndParen )
 
 // TODO: Pass tableNameFastHash and use it instead of rehashing tableName for every case?
 static EagleFilter* parse_where_expression(EagleDB *db, const char **cursor, sized_ptr_t defaultTableName, uint64_t *tableNameFastHashes, uint64_t *tableAliasFastHashes, uint32_t numTables,
-                                            EagleQueryComponent_List selectComponentsList, uint64_t *componentAliases, 
+                                            EagleQueryComponent_List selectComponentsList, uint64_t *componentAliases,
                                             bool *success, char **bigBuffer, sized_ptr_t_list *freeTheseAfterQuery)
 {
     EagleFilter *rootGroup;
@@ -2282,7 +2281,6 @@ static int executeSelect(EagleDB *db, sized_ptr_t cmd, char **bigBuffer, EagleSe
         if ( likely(! matchKeyword(&tmpCursor, "FROM") ) )
         {
 
-    // MARK: current work alias
             bool aliasRequired = false;
 
             aliasRequired = !!( matchKeyword( &cursor, "AS") );
@@ -2396,8 +2394,6 @@ static int executeSelect(EagleDB *db, sized_ptr_t cmd, char **bigBuffer, EagleSe
     uint64_t *componentAliasesPtr;
 
     componentAliasesPtr = numComponentAliases > 0 ? componentAliases : NULL;
-
-    // MARK alias
 
     /* Optional JOIN clauses (max 8). Explicit JOIN ... ON form.
      * Uses the corrected EagleJoin that carries joinTableName.
@@ -2636,7 +2632,6 @@ static int executeSelect(EagleDB *db, sized_ptr_t cmd, char **bigBuffer, EagleSe
                     selectComponents[i].asFieldHashed.useTableFastHash  = tableAliasFastHashes[0];
                 }
 
-                // MARK last spot
                 if ( ! _populate_field_component_field_hashed_use_table( & selectComponents[i].asFieldHashed, tableNameFastHashes, tableAliasFastHashes, numJoins + 1 ) )
                     goto _fail;
 
@@ -2754,7 +2749,6 @@ static int executeSelect(EagleDB *db, sized_ptr_t cmd, char **bigBuffer, EagleSe
     EagleSortBy_Field_List *sortByFieldsPtr = NULL;
 
     /* Optional ORDER BY / SORT BY and LIMIT (SELECT only) */
-    size_t limitNumResults = 0;
 
     skipWhitespace(&cursor);
 
@@ -2915,23 +2909,47 @@ static int executeSelect(EagleDB *db, sized_ptr_t cmd, char **bigBuffer, EagleSe
 
     }
 
-    /* Optional LIMIT n   (0 = unlimited / not specified) */
+    size_t limitNumResults = 0;
+
     skipWhitespace(&cursor);
     if (matchKeyword(&cursor, "LIMIT"))
     {
         skipWhitespace(&cursor);
         char *endPtr = NULL;
         errno = 0;
-        unsigned long long limVal = strtoull(cursor, &endPtr, 10);
+
+        limitNumResults = strtoull(cursor, &endPtr, 10);
         if (endPtr == cursor || errno == ERANGE)
         {
             pt_print_client_errorln(PT_STATSTR("Expected numeric value after LIMIT"));
             goto _fail;
         }
-        limitNumResults = (size_t)limVal;
+
         cursor = endPtr;
     }
 
+    skipWhitespace(&cursor);
+
+    size_t offsetResultsBy = 0;
+
+    if ( matchKeyword(&cursor, "OFFSET"))
+    {
+        skipWhitespace(&cursor);
+        char *endPtr = NULL;
+        errno = 0;
+
+        offsetResultsBy = strtoull(cursor, &endPtr, 10);
+        if (endPtr == cursor || errno == ERANGE)
+        {
+            pt_print_client_errorln(PT_STATSTR("Expected numeric value after LIMIT"));
+            goto _fail;
+        }
+
+        cursor = endPtr;
+    }
+
+
+    // Check for any unprocessed tokens
     skipWhitespace(&cursor);
     if (*cursor != '\0' && *cursor != ';') {
 
@@ -2939,7 +2957,9 @@ static int executeSelect(EagleDB *db, sized_ptr_t cmd, char **bigBuffer, EagleSe
         goto _fail;
     }
 
+    EagleLimit_Info limitInfo;
 
+    limitInfo = eagle_limitinfo_create( limitNumResults, offsetResultsBy );
 
     searchResult = eagledb_search_with_filters(db,
                           tableName,
@@ -2950,7 +2970,7 @@ static int executeSelect(EagleDB *db, sized_ptr_t cmd, char **bigBuffer, EagleSe
                           joinsPtr,
                           sortByFieldsPtr,
                           groupByComponents,
-                          limitNumResults,
+                          limitInfo,
                           fieldTypes
     );
 

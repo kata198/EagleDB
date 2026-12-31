@@ -48,6 +48,8 @@ SPDX-License-Identifier: GPL-2.0-only
 #include "EagleTable.h"
 #include "EagleSearchResult.h"
 
+#include "EagleLimit.h"
+
 #include "EagleTableFieldMap.h"
 
 #include "EagleSchema.h"
@@ -94,7 +96,7 @@ record_id_t *eagledb_insert_multi(EagleDB *eagleDB, sized_ptr_t tableName, uint6
 EagleTable *eagledb_get_table_by_name(EagleDB *eagleDB, sized_ptr_t tableName);
 
 EagleSearchResult *eagledb_search_with_filters(EagleDB *eagleDB, sized_ptr_t tableName, EagleQueryComponent_List selectComponents, uint64_t *componentAliases, uint64_t *tableAliasFastHashes,
-        EagleFilter *filter, EagleJoin_List *joins, EagleSortBy_Field_List *sortByFieldsList, EagleQueryComponent_List *groupByComponents, size_t limitNumRecords, EagleSchema_Field_Type *outFieldTypes);
+        EagleFilter *filter, EagleJoin_List *joins, EagleSortBy_Field_List *sortByFieldsList, EagleQueryComponent_List *groupByComponents, EagleLimit_Info limitInfo, EagleSchema_Field_Type *outFieldTypes);
 
 //size_t eagledb_update_table_with_filters__old_batched(EagleDB *eagleDB, sized_ptr_t tableName, uint64_t_list updateFieldNameFastHashes, sized_ptr_t_list updateFieldValues, EagleFilter *filter);
 size_t eagledb_update_table_with_filters(EagleDB *eagleDB, sized_ptr_t tableName, uint64_t_list updateFieldNameFastHashes, EagleQueryComponent_List updateFieldValueComponents, EagleFilter *filter);

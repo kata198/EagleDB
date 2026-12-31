@@ -193,6 +193,8 @@ autocmd VimEnter,WinEnter * call matchadd('StructTypes', '\<EagleSchema_Field_Co
 autocmd VimEnter,WinEnter * call matchadd('StructTypes', '\<EagleSortBy_Field\>', -1)
 autocmd VimEnter,WinEnter * call matchadd('StructTypes', '\<EagleSortBy_Field_List\>', -1)
 
+autocmd VimEnter,WinEnter * call matchadd('StructTypes', '\<EagleLimit_Info\>', -1)
+
 autocmd VimEnter,WinEnter * call matchadd('StructTypes', '\<PRNCompiledExpression\>', -1)
 
 autocmd VimEnter,WinEnter * call matchadd('StructTypes', '\<EagleSearchResult\>', -1)
