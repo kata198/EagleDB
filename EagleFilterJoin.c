@@ -3074,7 +3074,6 @@ static record_id_t *_eagle_filter_join_evaluate_record_ids_group_association(Eag
             }
             else // NONE - special handling here since we do multi levels. If NONE and leftRecords is set, we AND against them.
             {
-
                 if ( unlikely( numLeftRecordIds == 0 ) )
                 {
                     leftRecordIds = theseMatchedRecordIds;
@@ -4920,6 +4919,10 @@ record_id_t ** eagle_filter_join_process_stage_build_id_association_trees( Eagle
             }
 
         }
+        else if ( ! didShrink )
+        {
+            je_free(associatedIds);
+        }
 
         // NOTE: steps
         // Our table is now limited in ids to just what is needed
@@ -4934,7 +4937,7 @@ record_id_t ** eagle_filter_join_process_stage_build_id_association_trees( Eagle
 
 
 
-        prevMatchedJoinOnIdsByTable[ thisStageNum ] = record_id_t_list_create( associatedIds, numAssociatedIds );
+        //prevMatchedJoinOnIdsByTable[ thisStageNum ] = record_id_t_list_create( associatedIds, numAssociatedIds );
 
 
 
