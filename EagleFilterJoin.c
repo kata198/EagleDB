@@ -3868,7 +3868,7 @@ typedef struct
 static record_id_t_lists RECORD_ID_LISTS_NULL = { .recordIdLists=NULL, .numRecordIdLists=0, .maxRecordIdLists = 0 };
 
 
-static bool _eagle_filter_join_expand_row_stage__tertiaryFilterMatches( uint32_t thisStageNum, record_id_t potentialMatch, record_id_t  *curRecordIdList, _EagleFilterJoin_TertiaryJoinOnRequiredIds_List requiredTertiaryJoinsByThisStage)
+static bool _eagle_filter_join_gather_rows__tertiaryFilterMatches( uint32_t thisStageNum, record_id_t potentialMatch, record_id_t  *curRecordIdList, _EagleFilterJoin_TertiaryJoinOnRequiredIds_List requiredTertiaryJoinsByThisStage)
 {
     debug_printf("\t\tStage [ %u ] Testing ON TERTIARY filters for potential matched id: %lu\n", thisStageNum, potentialMatch );
 
@@ -3927,12 +3927,10 @@ typedef struct
 
     size_t      nextUseIdx;
 
-    bool        didLoadNext;
-
 } _ExpandRowStageFrame;
 
-static record_id_t ** _eagle_filter_join_expand_row_stage( EagleFilterJoin_ProcessData *joinProcessData, record_ids_association_info *recordIdsAssociationInfoByStage, 
-        EagleSet_PositiveUnique64_AddlDataMap **recordIdToIdxMapByStage, EagleQueryComponent_Field_Hashed *foreignAssociativeFieldsByStage, record_id_t_list *outNewMainRecordIds, size_t *outNumRows )
+static record_id_t ** _eagle_filter_join_gather_rows( EagleFilterJoin_ProcessData *joinProcessData, record_ids_association_info *recordIdsAssociationInfoByStage,
+        EagleSet_PositiveUnique64_AddlDataMap **recordIdToIdxMapByStage, EagleQueryComponent_Field_Hashed *foreignAssociativeFieldsByStage, record_id_t_list *outNewMainRecordIds )
 {
     // MARK: start
 
@@ -3962,7 +3960,7 @@ static record_id_t ** _eagle_filter_join_expand_row_stage( EagleFilterJoin_Proce
     size_t           newNumMainRecordIds = 0;
     size_t           newMainRecordIdsSize;
 
-    newMainRecordIdsSize = RECORD_ID_LIST_SIZE(origMainRecordIds) * 2; // TODO: Pass this value or refactor who creates the variable instead of copying the size
+    newMainRecordIdsSize = RECORD_ID_LIST_SIZE(origMainRecordIds) * 2;
 
     RECORD_ID_LIST_ALL(newMainRecordIds)   = je_malloc( sizeof(record_id_t) * newMainRecordIdsSize );
 
@@ -3970,7 +3968,7 @@ static record_id_t ** _eagle_filter_join_expand_row_stage( EagleFilterJoin_Proce
 
     recordIdsPerRow = je_malloc( sizeof(record_id_t *) * newMainRecordIdsSize);
 
-    _ExpandRowStageFrame stack[numTables + 1]; // +1 ?
+    _ExpandRowStageFrame stack[numTables ];
 
     size_t stackSize = 0;
 
@@ -3978,13 +3976,19 @@ static record_id_t ** _eagle_filter_join_expand_row_stage( EagleFilterJoin_Proce
 
     record_id_t *allStageMatchedRecordIdsLists[ numTables ];
     size_t      *allStageMatchedRecordIdIdxsLists[ numTables ];
+
+    bool didAllocStageMatchedRecordIdsList[ numTables ];
+
     size_t       allStageMatchedRecordIdsListsSize[numTables];
 
     for ( uint32_t tableNum=1; tableNum < numTables; tableNum++ )
     {
-        allStageMatchedRecordIdsLists[ tableNum ] = je_malloc( sizeof(record_id_t) * 4 );
-        allStageMatchedRecordIdIdxsLists[ tableNum ] = je_malloc( sizeof(record_id_t) * 4 );
-        allStageMatchedRecordIdsListsSize[ tableNum ] = 4;
+        allStageMatchedRecordIdsLists[ tableNum ] = alloca( sizeof(record_id_t) * 8 );    //je_malloc( sizeof(record_id_t) * 4 );
+        allStageMatchedRecordIdIdxsLists[ tableNum ] = alloca( sizeof(record_id_t) * 8);  //je_malloc( sizeof(record_id_t) * 4 );
+        allStageMatchedRecordIdsListsSize[ tableNum ] = 8;
+
+        didAllocStageMatchedRecordIdsList[ tableNum ] = false;
+
     }
 
     record_id_t              *curRecordIdIdxList;
@@ -3994,7 +3998,7 @@ static record_id_t ** _eagle_filter_join_expand_row_stage( EagleFilterJoin_Proce
     curRecordIdList = alloca( sizeof(record_id_t) * numTables );
 
 
-    stack[stackSize++] = (_ExpandRowStageFrame){ .stageNum = 0, .nextMatchedIds=RECORD_ID_LIST_ALL(origMainRecordIds),  .nextMatchedIdIdxs=NULL, .numNextMatchedIds=RECORD_ID_LIST_SIZE(origMainRecordIds), .didLoadNext=false, .nextUseIdx=0 };
+    stack[stackSize++] = (_ExpandRowStageFrame){ .stageNum = 0, .nextMatchedIds=RECORD_ID_LIST_ALL(origMainRecordIds),  .nextMatchedIdIdxs=NULL, .numNextMatchedIds=RECORD_ID_LIST_SIZE(origMainRecordIds), .nextUseIdx=0 };
 
     uint32_t thisStageNum;
 
@@ -4006,13 +4010,8 @@ static record_id_t ** _eagle_filter_join_expand_row_stage( EagleFilterJoin_Proce
         thisStageNum = frame.stageNum;
 
         // Check if we have finished everything in this frame
-        if ( frame.nextUseIdx >= frame.numNextMatchedIds )
+        if ( unlikely(frame.nextUseIdx >= frame.numNextMatchedIds ))
         {
-            if ( likely(frame.didLoadNext) )
-            {
-    //            je_free(frame.nextMatchedIds);
-    //            je_free(frame.nextMatchedIdIdxs);
-            }
             stackSize -= 1;
             continue;
         }
@@ -4026,7 +4025,7 @@ static record_id_t ** _eagle_filter_join_expand_row_stage( EagleFilterJoin_Proce
 
             framePtr->nextUseIdx += 1;
 
-            stack[stackSize++] = (_ExpandRowStageFrame){ .stageNum = 1, .nextMatchedIds=curRecordIdList,  .nextMatchedIdIdxs=curRecordIdIdxList, .numNextMatchedIds=1, .didLoadNext=false, .nextUseIdx=0 };
+            stack[stackSize++] = (_ExpandRowStageFrame){ .stageNum = 1, .nextMatchedIds=curRecordIdList,  .nextMatchedIdIdxs=curRecordIdIdxList, .numNextMatchedIds=1, .nextUseIdx=0 };
             continue;
         }
 
@@ -4035,9 +4034,6 @@ static record_id_t ** _eagle_filter_join_expand_row_stage( EagleFilterJoin_Proce
 
         framePtr->nextUseIdx += 1;
 
-
-        // Clear ids after this stage index (TODO do we need to do this?)
-//        memset( & curRecordIdList[ thisStageNum], 0x0, sizeof(record_id_t) * (numTables - thisStageNum) );
 
         EagleJoin_JoinType thisJoinType;
 
@@ -4057,9 +4053,6 @@ static record_id_t ** _eagle_filter_join_expand_row_stage( EagleFilterJoin_Proce
 
         foreignTableIdx = foreignTableIdxsByStage[ thisStageNum ];
 
-        record_id_t *nextRecordIdsIdxs;
-        size_t       numNextRecordIdsIdxs;
-
         record_id_t foreignRecordIdIdx;
         record_id_t foreignRecordId;
 
@@ -4068,6 +4061,7 @@ static record_id_t ** _eagle_filter_join_expand_row_stage( EagleFilterJoin_Proce
 
         debug_printf("  foreignRecordId is %lu\nforeignRecordIdIdx is %lu\n", foreignRecordId, foreignRecordIdIdx );
 
+#if 0
         if ( thisJoinType == EAGLE_JOIN_TYPE_INNER )
         {
 
@@ -4086,22 +4080,23 @@ static record_id_t ** _eagle_filter_join_expand_row_stage( EagleFilterJoin_Proce
             }
     #endif
         }
+#endif
         #ifdef DEBUG_FILTER_JOIN
           static int timesHere = 0;
           timesHere++;
         #endif
 
-        record_ids_association_info thisStageAssociationInfo;
+        record_ids_association_info *thisStageAssociationInfoPtr;
 
-        thisStageAssociationInfo = recordIdsAssociationInfoByStage[ thisStageNum ];
+        thisStageAssociationInfoPtr =  & recordIdsAssociationInfoByStage[ thisStageNum ];
 
         record_id_t  *theseMatchedIds;
         size_t        numAssociatedIds;
 
-        theseMatchedIds = thisStageAssociationInfo.assocValueIdxToMatchedIds[ foreignRecordIdIdx ];
+        theseMatchedIds = thisStageAssociationInfoPtr->assocValueIdxToMatchedIds[ foreignRecordIdIdx ];
 
         if ( likely(theseMatchedIds ))
-            numAssociatedIds = thisStageAssociationInfo.numMatchedIdsByValueIdx[ foreignRecordIdIdx ];
+            numAssociatedIds = thisStageAssociationInfoPtr->numMatchedIdsByValueIdx[ foreignRecordIdIdx ];
         else
             numAssociatedIds = 0;
 
@@ -4194,7 +4189,7 @@ static record_id_t ** _eagle_filter_join_expand_row_stage( EagleFilterJoin_Proce
 
         // TODO: Instead of iterating over the union combined ids, iterate over the raw association IDS, form our logic, and finally NULL if matchedWhere or drop row if ! matchedWhere
 
-        if ( matchedAnyLocalIds == true )
+        if ( likely(matchedAnyLocalIds == true ) )
         {
 
             if ( unlikely( numAssociatedIds > allStageMatchedRecordIdsListsSize[ thisStageNum ] ) )
@@ -4202,8 +4197,19 @@ static record_id_t ** _eagle_filter_join_expand_row_stage( EagleFilterJoin_Proce
                 size_t newMax;
                 newMax = numAssociatedIds + 4;
 
-                allStageMatchedRecordIdsLists[ thisStageNum ] = je_realloc( allStageMatchedRecordIdsLists[ thisStageNum ], sizeof(record_id_t) * newMax );
-                allStageMatchedRecordIdIdxsLists[ thisStageNum ] = je_realloc( allStageMatchedRecordIdIdxsLists[ thisStageNum ], sizeof(size_t) * newMax );
+                if ( unlikely( didAllocStageMatchedRecordIdsList[ thisStageNum ] ) )
+                {
+                    allStageMatchedRecordIdsLists[ thisStageNum ] = je_realloc( allStageMatchedRecordIdsLists[ thisStageNum ], sizeof(record_id_t) * newMax );
+                    allStageMatchedRecordIdIdxsLists[ thisStageNum ] = je_realloc( allStageMatchedRecordIdIdxsLists[ thisStageNum ], sizeof(size_t) * newMax );
+                }
+                else
+                {
+                    allStageMatchedRecordIdsLists[ thisStageNum ] = je_malloc( sizeof(record_id_t) * newMax );
+                    allStageMatchedRecordIdIdxsLists[ thisStageNum ] = je_malloc( sizeof(size_t) * newMax );
+                    didAllocStageMatchedRecordIdsList[ thisStageNum ] = true;
+
+                }
+
                 allStageMatchedRecordIdsListsSize[ thisStageNum ] = newMax;
             }
 
@@ -4212,14 +4218,6 @@ static record_id_t ** _eagle_filter_join_expand_row_stage( EagleFilterJoin_Proce
             numMatchedRecordIdsList = 0;
 
             bool hadANullMatch = false;
-
-            size_t baseIdxOffset;
-
-            baseIdxOffset = theseMatchedIds - thisStageAssociationInfo.recordIds;
-
-            debug_printf(" baseIdxOffset is %lu\n", baseIdxOffset );
-
-
 
             for ( size_t finalMatchIdx=0; finalMatchIdx < numAssociatedIds; finalMatchIdx++ )
             {
@@ -4241,8 +4239,9 @@ static record_id_t ** _eagle_filter_join_expand_row_stage( EagleFilterJoin_Proce
                 didFindId = ! ( thisMatchedIdIdx == EAGLESET_NO_RESULT_SENTINAL );
 
 
-    #if 1
-                if ( !didFindId )
+    #if 0 // commented because we should always find it as this point
+
+                if ( unlikely( ! didFindId ) )
                 {
                  //   if ( thisJoinType == EAGLE_JOIN_TYPE_INNER )
                  //   {
@@ -4272,7 +4271,7 @@ static record_id_t ** _eagle_filter_join_expand_row_stage( EagleFilterJoin_Proce
                     bool matchedTertiaryFilter;
 
 
-                    matchedTertiaryFilter = _eagle_filter_join_expand_row_stage__tertiaryFilterMatches( thisStageNum, thisMatchedId, curRecordIdList, requiredTertiaryJoinsByThisStage );
+                    matchedTertiaryFilter = _eagle_filter_join_gather_rows__tertiaryFilterMatches( thisStageNum, thisMatchedId, curRecordIdList, requiredTertiaryJoinsByThisStage );
 
                     if ( ! matchedTertiaryFilter )
                     {
@@ -4307,7 +4306,7 @@ static record_id_t ** _eagle_filter_join_expand_row_stage( EagleFilterJoin_Proce
                 matchedRecordIdsList[ numMatchedRecordIdsList++ ] = thisMatchedId;
             }
 
-            if ( numMatchedRecordIdsList == 0 )
+            if ( unlikely(numMatchedRecordIdsList == 0 ))
             {
                 continue;
             }
@@ -4396,159 +4395,34 @@ static record_id_t ** _eagle_filter_join_expand_row_stage( EagleFilterJoin_Proce
             }
 
 
-//            je_free( frame->nextMatchedIds );
-//            je_free( frame->nextMatchedIdIdxs );
-
-//            stackSize--;
-
-/*
-            if ( likely(matchedAnyLocalIds ))
-            {
-                je_free( matchedRecordIdsList );
-                je_free( matchedRecordIdIdxsList );
-            }
-*/
-
         }
         else
         {
 
-            stack[stackSize++] = (_ExpandRowStageFrame) { .stageNum = thisStageNum + 1, .nextMatchedIds = matchedRecordIdsList, .nextMatchedIdIdxs = matchedRecordIdIdxsList, .numNextMatchedIds = numMatchedRecordIdsList, .didLoadNext=matchedAnyLocalIds };
-
-#if 0
-            // If we are not the final stage, move onto the next stage per id idx
-            for ( size_t thisMatchIdx=0; thisMatchIdx < numMatchedRecordIdsList; thisMatchIdx++ )
-            {
-                record_id_t thisMatchedId;
-                size_t      thisMatchedIdIdx;
-
-                thisMatchedId = matchedRecordIdsList[ thisMatchIdx ];
-                thisMatchedIdIdx  = matchedRecordIdIdxsList[ thisMatchIdx ];
-                curRecordIdList[thisStageNum] = thisMatchedId;
-                curRecordIdIdxList[thisStageNum] = thisMatchedIdIdx;
-
-                stack[stackSize++] = (_ExpandRowStageFrame){ .stageNum = thisStageNum + 1 };
-//                _eagle_filter_join_expand_row_stage( expandRowStageData, thisStageNum + 1, outRecordIdsPerRow );
-            }
-#endif
+            stack[stackSize++] = (_ExpandRowStageFrame) { .stageNum = thisStageNum + 1, .nextMatchedIds = matchedRecordIdsList, .nextMatchedIdIdxs = matchedRecordIdIdxsList, .numNextMatchedIds = numMatchedRecordIdsList };
         }
 
     _free_and_exit:
 
-    //    je_free( matchedRecordIdsList );
-
-
     }
 
+    // Free what got beyond our stack tolerance and had to be heap allocated
     for ( uint32_t tableIdx=1; tableIdx < numTables; tableIdx++ )
     {
-        je_free(allStageMatchedRecordIdsLists[tableIdx]);
-        je_free(allStageMatchedRecordIdIdxsLists[tableIdx]);
+        if ( didAllocStageMatchedRecordIdsList[tableIdx] )
+        {
+            je_free(allStageMatchedRecordIdsLists[tableIdx]);
+            je_free(allStageMatchedRecordIdIdxsLists[tableIdx]);
+        }
     }
 
 
     *outNewMainRecordIds = newMainRecordIds;
-    *outNumRows = RECORD_ID_LIST_SIZE(newMainRecordIds);
 
     return recordIdsPerRow;
 
 }
 
-
-#if 0
-static record_id_t ** eagle_filter_join_gather_rows ( EagleFilterJoin_ProcessData *joinProcessData,
-                record_ids_association_info *recordIdsAssociationInfoByStage,
-
-                EagleSet_PositiveUnique64_AddlDataMap **recordIdToIdxMapByStage,
-
-                EagleQueryComponent_Field_Hashed *foreignAssociativeFieldsByStage,
-
-                record_id_t_list        *outNewMainRecordIds,
-                size_t                  *outNumRows
-
-)
-{
-    record_id_t_list    *prevRecordIdsByTable;
-    uint32_t numTables;
-    uint32_t *foreignTableIdxsByStage;
-
-
-
-    prevRecordIdsByTable = joinProcessData->prevRecordIdsByTable;
-    numTables = joinProcessData->numTables;
-
-    foreignTableIdxsByStage = joinProcessData->foreignTableIdxsByStage;
-
-    record_id_t_list mainRecordIds;
-    size_t           numMainRecordIds;
-    size_t           maxMainRecordIds;
-
-    record_id_t **recordIdsPerRow;
-
-    mainRecordIds = prevRecordIdsByTable[0];
-    numMainRecordIds = RECORD_ID_LIST_SIZE(mainRecordIds);
-    maxMainRecordIds = numMainRecordIds * 2;
-
-    outNewMainRecordIds->recordIds   = je_malloc( sizeof(record_id_t) * maxMainRecordIds );
-    outNewMainRecordIds->numRecordIds = 0;
-
-    recordIdsPerRow = je_malloc( sizeof(record_id_t *) * maxMainRecordIds );
-
-    record_id_t_list    *matchedIdsRows;
-    size_t               numMatchedIdsRows;
-
-    numMatchedIdsRows = 0;
-
-
-    EagleFilterJoin_ProcessData lclProcessData;
-
-    lclProcessData = *joinProcessData;
-
-    EagleFilterJoin_ExpandRowStage_Data expandRowStageData;
-
-    expandRowStageData = (EagleFilterJoin_ExpandRowStage_Data) { .prevRecordIdsByTable  = lclProcessData.prevRecordIdsByTable,
-                                                               .numTables               = lclProcessData.numTables,
-                                                               .foreignTableIdxsByStage = lclProcessData.foreignTableIdxsByStage,
-                                                               .joinTypes               = lclProcessData.joinTypes,
-                                                               .tertiaryJoinOnRequiredIdsByStage = lclProcessData.tertiaryJoinOnRequiredIdsByStage,
-
-                                                                .recordIdsAssociationInfoByStage = recordIdsAssociationInfoByStage,
-                                                                .recordIdToIdxMapByStage        = recordIdToIdxMapByStage,
-                                                                .foreignAssociativeFieldsByStage = foreignAssociativeFieldsByStage,
-
-                                                                .curRecordIdIdxList          = curRecordIdIdxList,
-                                                                .curRecordIdList             = curRecordIdList,
-                                                                .outNewMainRecordIds         = outNewMainRecordIds,
-                                                                .outNumRows                  = outNumRows
-    };
-
-
-    _eagle_filter_join_expand_row_stage( expandRowStageData, 0, &recordIdsPerRow );
-
-/*    for ( size_t mainRecordIdsIdx = 0; mainRecordIdsIdx < numMainRecordIds; mainRecordIdsIdx++ )
-    {
-        record_id_t mainRecordId;
-
-        mainRecordId = RECORD_ID_LIST_ITEM( mainRecordIds, mainRecordIdsIdx );
-
-        curRecordIdIdxList[0] = mainRecordIdsIdx;
-        curRecordIdList[0] = mainRecordId;
-
-        uint32_t nextStageNum;
-
-        nextStageNum = 1;
-
-
-        debug_printf("Starting with main idx %lu = %lu\n", mainRecordIdsIdx, mainRecordId );
-
-        _eagle_filter_join_expand_row_stage( expandRowStageData, nextStageNum, & recordIdsPerRow );
-
-    }
-*/
-    return recordIdsPerRow;
-
-}
-#endif
 
 static EagleSearchResult * _eagle_filter_join_get_prevdata( EagleTable *table, record_id_t_list *thisTableRecordIds, EagleTableFieldMap_Item thisTablesFieldsInStage )
 {
@@ -5106,15 +4980,11 @@ record_id_t ** eagle_filter_join_process_stage_build_id_association_trees( Eagle
 
     get_time_ms( associationTimestamps[5] );
 
-    size_t numMatchedRows;
-
-    numMatchedRows = 0;
-
     record_id_t_list newMainRecordIds;
 
     record_id_t **recordIdsPerRow;
 
-    recordIdsPerRow = _eagle_filter_join_expand_row_stage( joinProcessData, recordIdsAssociationInfoByStage, recordIdToIdxMapByStage, foreignAssociativeFieldsByStage, &newMainRecordIds, &numMatchedRows );
+    recordIdsPerRow = _eagle_filter_join_gather_rows( joinProcessData, recordIdsAssociationInfoByStage, recordIdToIdxMapByStage, foreignAssociativeFieldsByStage, &newMainRecordIds );
 
 
     get_time_ms( associationTimestamps[6] );
@@ -5146,7 +5016,7 @@ record_id_t ** eagle_filter_join_process_stage_build_id_association_trees( Eagle
 
 
     #ifdef DEBUG_FILTER_JOIN
-      fprintf(stderr, "\n\n\nMATCHED %lu rows!\n----------------------------------\n\n", numMatchedRows);
+      fprintf(stderr, "\n\n\nMATCHED %lu rows!\n----------------------------------\n\n", RECORD_ID_LIST_SIZE(newMainRecordIds));
     #endif
 
     eagle_tablefield_map_destroy( allStageTableMapsJoinOn );
