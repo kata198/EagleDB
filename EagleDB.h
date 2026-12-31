@@ -108,9 +108,9 @@ bool eagledb_remove_generator_sequence_by_name(EagleDB *eagleDB, sized_ptr_t tab
 bool eagledb_add_generator_uuid_by_name(EagleDB *eagleDB, sized_ptr_t tableName, sized_ptr_t generatorFieldName);
 bool eagledb_remove_generator_uuid_by_name(EagleDB *eagleDB, sized_ptr_t tableName, sized_ptr_t generatorFieldName);
 
-bool eagledb_schema_add_field_type_on_table(EagleDB *eagleDB, EagleQueryComponent fieldComponent, EagleSchema_Field_Type fieldType );
-bool eagledb_schema_set_field_type_on_table(EagleDB *eagleDB, EagleQueryComponent fieldComponent, EagleSchema_Field_Type fieldType );
-bool eagledb_schema_remove_field_type_on_table(EagleDB *eagleDB, EagleQueryComponent fieldComponent);
+bool eagledb_schema_add_field_type_on_table(EagleDB *eagleDB, uint64_t tableNameFastHash, uint64_t fieldNameFastHash, EagleSchema_Field_Type fieldType );
+bool eagledb_schema_set_field_type_on_table(EagleDB *eagleDB, uint64_t tableNameFastHash, uint64_t fieldNameFastHash,  EagleSchema_Field_Type fieldType );
+bool eagledb_schema_remove_field_type_on_table(EagleDB *eagleDB, uint64_t tableNameFastHash, uint64_t fieldNameFastHash);
 
 EagleSchema_Field_Type eagledb_schema_get_field_type(EagleDB *eagleDB, uint64_t tableNameFastHash, uint64_t fieldNameFastHash, bool *outFoundTable);
 bool eagledb_schema_get_field_types(EagleDB *eagleDB, EagleQueryComponent_List queryComponents, EagleSchema_Field_Type *outFieldTypes);

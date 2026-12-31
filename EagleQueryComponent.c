@@ -26,17 +26,6 @@ SPDX-License-Identifier: GPL-2.0-only
     All query components use a union, so be very careful about adding any fields.
     Can probably refactor away some of the ones we do use.
 
-    TODO:
-
-        EAGLE_QUERY_COMPONENT_TYPE_FIELD I think has been eliminated as far as use, but is still present in code.
-
-            Field and field_hashed used to be different types, but hashed would overwrite the tableName / fieldName string pointers with hashes.
-              That complicated error messages, so field_hashed became the total type, and field has just been hanging around.
-
-            Was originally the client would produce FIELD and EagleDB would convert to field hashed, but recent additions have moved some hashing requirements to EagleSQL_common
-
-            So revisit removing this field
-
         Also, revisit more optimized functions which can better reuse hashes we already have calculated during the EagleSQL_common process.
 
 **********************************************************************************/
@@ -54,6 +43,7 @@ SPDX-License-Identifier: GPL-2.0-only
 
 #include "HashMap.h"
 
+/*
 EagleQueryComponent eagle_query_component_field_create(sized_ptr_t tableName, sized_ptr_t fieldName, EagleQueryComponent_Field_AggregateType aggregateType)
 {
     EagleQueryComponent ret;
@@ -66,6 +56,7 @@ EagleQueryComponent eagle_query_component_field_create(sized_ptr_t tableName, si
 
     return ret;
 }
+*/
 
 EagleQueryComponent eagle_query_component_constant_create(sized_ptr_t data, EagleSchema_Field_Type dataType)
 {
@@ -251,24 +242,6 @@ EagleQueryComponent eagle_query_component_field_hashed_create_from_sptrs(sized_p
     };
 
     return ret;
-}
-
-void eagle_query_component_field_convert_to_hashed( EagleQueryComponent *component )
-{
-    // Copy off the old data
-    sized_ptr_t tableName = component->asField.tableName;
-    sized_ptr_t fieldName = component->asField.fieldName;
-
-    // Overwrite the union with the hashed
-
-    if ( likely( SIZED_PTR_SIZE(tableName) ) > 0 )
-        component->asFieldHashed.tableNameFastHash = FAST_HASH_FUNC_SPTR(tableName);
-    else
-        component->asFieldHashed.tableNameFastHash = 0;
-
-    component->asFieldHashed.fieldNameFastHash = FAST_HASH_FUNC_SPTR(fieldName);
-
-    component->componentType = EAGLE_QUERY_COMPONENT_TYPE_FIELD_HASHED;
 }
 
 EagleQueryComponent_List  eagle_query_component_list_create( EagleQueryComponent *components, size_t numComponents)

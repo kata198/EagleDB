@@ -2326,7 +2326,6 @@ static int executeSelect(EagleDB *db, sized_ptr_t cmd, char **bigBuffer, EagleSe
 
         switch( selectComponents[numFields].componentType )
         {
-            case EAGLE_QUERY_COMPONENT_TYPE_FIELD:
             case EAGLE_QUERY_COMPONENT_TYPE_FIELD_HASHED:
             {
                 fieldWasConstant = false;
@@ -2620,7 +2619,6 @@ static int executeSelect(EagleDB *db, sized_ptr_t cmd, char **bigBuffer, EagleSe
 
         switch ( componentType )
         {
-            case EAGLE_QUERY_COMPONENT_TYPE_FIELD:
             case EAGLE_QUERY_COMPONENT_TYPE_FIELD_HASHED:
                 if ( SIZED_PTR_IS_NULL( selectComponents[i].asFieldHashed.tableName ) )
                 {
@@ -2943,26 +2941,6 @@ static int executeSelect(EagleDB *db, sized_ptr_t cmd, char **bigBuffer, EagleSe
 
 
 
-/*
-    // TODO: Probably need these for subqueries as well
-    eagledb_schema_get_field_types(db, selectFields, fieldTypes);
-
-    for ( size_t i=0; i < numFields; i++ )
-    {
-        // Set the aggregates to all return a signed integer.
-        //   TODO: AVG needs to use double. Can we be smarter about unsigned?
-        if ( unlikely(selectComponents[i].componentType == EAGLE_QUERY_COMPONENT_TYPE_FIELD && selectComponents[i].asField.aggregateType > EAGLE_QUERY_COMPONENT_FIELD_NORMAL ) )
-        {
-            if ( selectComponents[i].asField.aggregateType == EAGLE_QUERY_COMPONENT_FIELD_AVG )
-                fieldTypes[i] = EAGLE_SCHEMA_FIELD_TYPE_FLOAT;
-            else
-                fieldTypes[i] = EAGLE_SCHEMA_FIELD_TYPE_INTEGER_SIGNED; // TODO: AVG needs a double type
-        }
-    }
-
-*/
-
-
     searchResult = eagledb_search_with_filters(db,
                           tableName,
                           selectComponentsList,
@@ -2983,17 +2961,6 @@ static int executeSelect(EagleDB *db, sized_ptr_t cmd, char **bigBuffer, EagleSe
         rows = searchResult->rows;
         numRows = searchResult->numRows;
     }
-
-//    if ( hasFilter && filter.itemType == EAGLEFILTER_TYPE_MERGE_GROUP && filter.mergeGroup.groupMembers != NULL )
-//        je_free(filter.mergeGroup.groupMembers);
-
-
-//    if ( hasFilter && filter.itemType == EAGLEFILTER_TYPE_MERGE_GROUP && filter.mergeGroup.groupMembers != NULL )
-//        je_free(filter.mergeGroup.groupMembers);
-
-    /* print still uses the plain field names (for optional labels) and the
-     * integer flags we built while parsing the SELECT list.
-     */
 
 #if 0
     printFilter(filterPtr);
@@ -3456,8 +3423,6 @@ static int executeAddIndex(EagleDB *db, const char *cursor)
     {
         indexType = EAGLETABLE_INDEX_TYPE_NUMERIC64_FLOAT;
     }
-
-
     else
     {
         pt_print_client_error(PT_STATSTR("Unknown index type in ADD INDEX\n"));
@@ -3721,7 +3686,6 @@ static EagleSchema_Field_Type parseFieldTypeFromStr( sized_ptr_t fieldTypeStr, b
 
 static int executeAddFieldType(EagleDB *db, const char *cursor)
 {
-    EagleQueryComponent fieldComponent;
     sized_ptr_t tableName;
     sized_ptr_t fieldName;
 
@@ -3773,14 +3737,9 @@ static int executeAddFieldType(EagleDB *db, const char *cursor)
         return 0;
     }
 
-    fieldComponent.componentType = EAGLE_QUERY_COMPONENT_TYPE_FIELD;
-
-    fieldComponent.asField.fieldName = fieldName;
-    fieldComponent.asField.tableName = tableName;
-
     bool success;
 
-    success = eagledb_schema_add_field_type_on_table( db, fieldComponent, fieldType );
+    success = eagledb_schema_add_field_type_on_table( db, FAST_HASH_FUNC_SPTR(tableName), FAST_HASH_FUNC_SPTR(fieldName), fieldType );
 
     if ( !success )
     {
@@ -3793,7 +3752,6 @@ static int executeAddFieldType(EagleDB *db, const char *cursor)
 
 static int executeSetFieldType(EagleDB *db, const char *cursor)
 {
-    EagleQueryComponent fieldComponent;
     sized_ptr_t tableName;
     sized_ptr_t fieldName;
 
@@ -3845,14 +3803,9 @@ static int executeSetFieldType(EagleDB *db, const char *cursor)
         return 0;
     }
 
-    fieldComponent.componentType = EAGLE_QUERY_COMPONENT_TYPE_FIELD;
-
-    fieldComponent.asField.fieldName = fieldName;
-    fieldComponent.asField.tableName = tableName;
-
     bool success;
 
-    success = eagledb_schema_set_field_type_on_table( db, fieldComponent, fieldType );
+    success = eagledb_schema_set_field_type_on_table( db, FAST_HASH_FUNC_SPTR(tableName), FAST_HASH_FUNC_SPTR(fieldName), fieldType);
 
     if ( !success )
     {
@@ -3865,7 +3818,6 @@ static int executeSetFieldType(EagleDB *db, const char *cursor)
 
 static int executeRemoveFieldType(EagleDB *db, const char *cursor)
 {
-    EagleQueryComponent fieldComponent;
     sized_ptr_t tableName;
     sized_ptr_t fieldName;
 
@@ -3894,14 +3846,9 @@ static int executeRemoveFieldType(EagleDB *db, const char *cursor)
     }
 
 
-    fieldComponent.componentType = EAGLE_QUERY_COMPONENT_TYPE_FIELD;
-
-    fieldComponent.asField.fieldName = fieldName;
-    fieldComponent.asField.tableName = tableName;
-
     bool success;
 
-    success = eagledb_schema_remove_field_type_on_table( db, fieldComponent );
+    success = eagledb_schema_remove_field_type_on_table( db, FAST_HASH_FUNC_SPTR(tableName), FAST_HASH_FUNC_SPTR(fieldName));
 
     if ( !success )
     {

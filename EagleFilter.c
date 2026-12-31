@@ -122,8 +122,8 @@ void _printFilter(EagleFilter *filter, size_t depth)
 
     if ( thisFilter.filterType == EAGLEFILTER_TYPE_COMPARISON )
     {
-        if ( thisFilter.comparison.leftSide.componentType == EAGLE_QUERY_COMPONENT_TYPE_FIELD )
-            pt_print_stdout(PT_SIZED_PTR(thisFilter.comparison.leftSide.asField.fieldName));
+        if ( thisFilter.comparison.leftSide.componentType == EAGLE_QUERY_COMPONENT_TYPE_FIELD_HASHED )
+            pt_print_stdout(PT_SIZED_PTR(thisFilter.comparison.leftSide.asFieldHashed.fieldName));
         else
             pt_print_stdout(PT_SIZED_PTR(thisFilter.comparison.leftSide.asConstant.data));
 
@@ -154,8 +154,8 @@ void _printFilter(EagleFilter *filter, size_t depth)
                 break;
         }
 
-        if ( thisFilter.comparison.rightSide.componentType == EAGLE_QUERY_COMPONENT_TYPE_FIELD )
-            pt_print_stdout(PT_SIZED_PTR(thisFilter.comparison.rightSide.asField.fieldName));
+        if ( thisFilter.comparison.rightSide.componentType == EAGLE_QUERY_COMPONENT_TYPE_FIELD_HASHED )
+            pt_print_stdout(PT_SIZED_PTR(thisFilter.comparison.rightSide.asFieldHashed.fieldName));
         else
         {
             if ( thisFilter.comparison.rightSide.asConstant.data.ptrSize == 8 )

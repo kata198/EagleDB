@@ -26,19 +26,6 @@ SPDX-License-Identifier: GPL-2.0-only
     All query components use a union, so be very careful about adding any fields.
     Can probably refactor away some of the ones we do use.
 
-    TODO:
-
-        EAGLE_QUERY_COMPONENT_TYPE_FIELD I think has been eliminated as far as use, but is still present in code.
-
-            Field and field_hashed used to be different types, but hashed would overwrite the tableName / fieldName string pointers with hashes.
-              That complicated error messages, so field_hashed became the total type, and field has just been hanging around.
-
-            Was originally the client would produce FIELD and EagleDB would convert to field hashed, but recent additions have moved some hashing requirements to EagleSQL_common
-
-            So revisit removing this field
-
-        Also, revisit more optimized functions which can better reuse hashes we already have calculated during the EagleSQL_common process.
-
 **********************************************************************************/
 
 #ifndef _EAGLE_QUERY_COMPONENT_H
@@ -51,12 +38,11 @@ SPDX-License-Identifier: GPL-2.0-only
 typedef enum
 {
     EAGLE_QUERY_COMPONENT_TYPE_CONSTANT       =   1,
-    EAGLE_QUERY_COMPONENT_TYPE_FIELD          =   2,
-    EAGLE_QUERY_COMPONENT_TYPE_FIELD_HASHED   =   4,
-    EAGLE_QUERY_COMPONENT_TYPE_CONSTANT_LIST  =   8,
-    EAGLE_QUERY_COMPONENT_TYPE_CALCULATION    =   16,
+    EAGLE_QUERY_COMPONENT_TYPE_FIELD_HASHED   =   2,
+    EAGLE_QUERY_COMPONENT_TYPE_CONSTANT_LIST  =   4,
+    EAGLE_QUERY_COMPONENT_TYPE_CALCULATION    =   8,
 
-    EAGLE_QUERY_COMPONENT_TYPE_CONSTANT_HASHED = 32
+    EAGLE_QUERY_COMPONENT_TYPE_CONSTANT_HASHED = 16
 }EagleQueryComponent_Type;
 
 
@@ -74,18 +60,7 @@ typedef enum
 
 typedef struct
 {
-    EagleQueryComponent_Field_AggregateType aggregateType;
-
-    sized_ptr_t tableName; // TODO: These can be made into pointers to save space, they should stay in L1
-    sized_ptr_t fieldName;
-
-
-} EagleQueryComponent_Field;
-
-
-typedef struct
-{
-    // NOTE: THIS FIELD HAS TO BE ON THE TOP FOR PERFORMANCE REASONS, MAKING IT NO LONGER COMPATIBLE WITH EagleQueryComponent_Field. Remove the latter.
+    // NOTE: THIS FIELD HAS TO BE ON THE TOP FOR PERFORMANCE REASONS
     uint64_t  useTableFastHash; // Always the resolved table name
 
     uint64_t  fieldNameFastHash;
@@ -93,6 +68,7 @@ typedef struct
 
     EagleQueryComponent_Field_AggregateType aggregateType;
 
+    // TODO: These can be made into pointers to save space, they are mostly only used in error conditions
     sized_ptr_t tableName;
     sized_ptr_t fieldName;
 
@@ -133,7 +109,7 @@ typedef struct
     size_t                            numReferencedFields;
     EagleQueryComponent_Field_Hashed *referencedFields; // probably client only sets calcStr and we scan it when compiling calcStr into an abstract tree or something
     range_span32                     *referencedFieldSpans;
-    EagleSchema_Field_Type           *referencedFieldTypes; // TODO: Implement.
+    EagleSchema_Field_Type           *referencedFieldTypes;
 
 
 } EagleQueryComponent_Calculation;
@@ -143,7 +119,7 @@ typedef struct
     EagleQueryComponent_Type componentType;
 
     union {
-        EagleQueryComponent_Field asField;
+//        EagleQueryComponent_Field asField;
         EagleQueryComponent_Field_Hashed asFieldHashed;
         EagleQueryComponent_Constant asConstant;
         EagleQueryComponent_Constant_Hashed asConstantHashed;

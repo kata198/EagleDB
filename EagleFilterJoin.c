@@ -1393,12 +1393,12 @@ static record_id_t *_eagledb_filter_table_record_ids_comparison_in_association_i
     EagleQueryComponent rightSide;
 
 
-    if ( comparison.leftSide.componentType == EAGLE_QUERY_COMPONENT_TYPE_FIELD || comparison.leftSide.componentType == EAGLE_QUERY_COMPONENT_TYPE_FIELD_HASHED )
+    if ( likely(comparison.leftSide.componentType == EAGLE_QUERY_COMPONENT_TYPE_FIELD_HASHED ))
     {
         leftSide = comparison.leftSide;
         rightSide = comparison.rightSide;
     }
-    else if ( comparison.rightSide.componentType == EAGLE_QUERY_COMPONENT_TYPE_FIELD || comparison.rightSide.componentType == EAGLE_QUERY_COMPONENT_TYPE_FIELD_HASHED )
+    else if ( comparison.rightSide.componentType == EAGLE_QUERY_COMPONENT_TYPE_FIELD_HASHED )
 
     {
         // Flip the side. TODO: Make this hack better
@@ -1934,12 +1934,12 @@ static record_id_t *_eagledb_filter_table_record_ids_comparison_in_association_m
     EagleQueryComponent rightSide;
 
 
-    if ( comparison.leftSide.componentType == EAGLE_QUERY_COMPONENT_TYPE_FIELD || comparison.leftSide.componentType == EAGLE_QUERY_COMPONENT_TYPE_FIELD_HASHED )
+    if ( likely(comparison.leftSide.componentType == EAGLE_QUERY_COMPONENT_TYPE_FIELD_HASHED ) )
     {
         leftSide = comparison.leftSide;
         rightSide = comparison.rightSide;
     }
-    else if ( comparison.rightSide.componentType == EAGLE_QUERY_COMPONENT_TYPE_FIELD || comparison.rightSide.componentType == EAGLE_QUERY_COMPONENT_TYPE_FIELD_HASHED )
+    else if ( comparison.rightSide.componentType == EAGLE_QUERY_COMPONENT_TYPE_FIELD_HASHED )
 
     {
         // Flip the side. TODO: Make this hack better

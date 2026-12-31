@@ -7611,12 +7611,6 @@ bool eagledb_schema_get_field_types(EagleDB *eagleDB, EagleQueryComponent_List q
 
         switch( thisComponent.componentType )
         {
-            case EAGLE_QUERY_COMPONENT_TYPE_FIELD:
-                thisTableNameHash = FAST_HASH_FUNC_SPTR( thisComponent.asField.tableName );
-                thisFieldNameHash = FAST_HASH_FUNC_SPTR( thisComponent.asField.fieldName );
-                useTableFastHash = thisTableNameHash;
-                break;
-
             case EAGLE_QUERY_COMPONENT_TYPE_FIELD_HASHED:
                 thisTableNameHash = thisComponent.asFieldHashed.tableNameFastHash;
                 thisFieldNameHash = thisComponent.asFieldHashed.fieldNameFastHash;
@@ -7676,35 +7670,9 @@ bool eagledb_schema_get_field_types(EagleDB *eagleDB, EagleQueryComponent_List q
     return true;
 }
 
-bool eagledb_schema_add_field_type_on_table(EagleDB *eagleDB, EagleQueryComponent fieldComponent, EagleSchema_Field_Type fieldType )
+bool eagledb_schema_add_field_type_on_table(EagleDB *eagleDB, uint64_t tableNameFastHash, uint64_t fieldNameFastHash, EagleSchema_Field_Type fieldType )
 {
     EagleTable *table = NULL;
-
-    uint64_t tableNameFastHash;
-    uint64_t fieldNameFastHash;
-
-
-    if ( likely(fieldComponent.componentType == EAGLE_QUERY_COMPONENT_TYPE_FIELD ) )
-    {
-        tableNameFastHash = FAST_HASH_FUNC_SPTR( fieldComponent.asField.tableName );
-        fieldNameFastHash = FAST_HASH_FUNC_SPTR( fieldComponent.asField.fieldName );
-    }
-    else if ( fieldComponent.componentType == EAGLE_QUERY_COMPONENT_TYPE_FIELD_HASHED )
-    {
-        tableNameFastHash = fieldComponent.asFieldHashed.tableNameFastHash;
-        fieldNameFastHash = fieldComponent.asFieldHashed.fieldNameFastHash;
-    }
-    else
-    {
-        // server-side
-        pt_print_stderr(
-            PT_STATSTR("Error: Unsupported component type in add_field_type_on_table: "),
-            PT_UINT64( fieldComponent.componentType ),
-            PT_STATSTR(" ! Must be FIELD or FIELD_HASHED\n")
-        );
-
-        return false;
-    }
 
     table = eagledb_get_table_by_fasthash ( eagleDB, tableNameFastHash );
 
@@ -7718,34 +7686,9 @@ bool eagledb_schema_add_field_type_on_table(EagleDB *eagleDB, EagleQueryComponen
 
 }
 
-bool eagledb_schema_set_field_type_on_table(EagleDB *eagleDB, EagleQueryComponent fieldComponent, EagleSchema_Field_Type fieldType )
+bool eagledb_schema_set_field_type_on_table(EagleDB *eagleDB, uint64_t tableNameFastHash, uint64_t fieldNameFastHash, EagleSchema_Field_Type fieldType )
 {
     EagleTable *table = NULL;
-
-    uint64_t tableNameFastHash;
-    uint64_t fieldNameFastHash;
-
-
-    if ( likely(fieldComponent.componentType == EAGLE_QUERY_COMPONENT_TYPE_FIELD ) )
-    {
-        tableNameFastHash = FAST_HASH_FUNC_SPTR( fieldComponent.asField.tableName );
-        fieldNameFastHash = FAST_HASH_FUNC_SPTR( fieldComponent.asField.fieldName );
-    }
-    else if ( fieldComponent.componentType == EAGLE_QUERY_COMPONENT_TYPE_FIELD_HASHED )
-    {
-        tableNameFastHash = fieldComponent.asFieldHashed.tableNameFastHash;
-        fieldNameFastHash = fieldComponent.asFieldHashed.fieldNameFastHash;
-    }
-    else
-    {
-        pt_print_stderr(
-            PT_STATSTR("Error: Unsupported component type in set_field_type_on_table: "),
-            PT_UINT64( fieldComponent.componentType ),
-            PT_STATSTR(" ! Must be FIELD or FIELD_HASHED\n")
-        );
-
-        return false;
-    }
 
     table = eagledb_get_table_by_fasthash ( eagleDB, tableNameFastHash );
 
@@ -7759,34 +7702,9 @@ bool eagledb_schema_set_field_type_on_table(EagleDB *eagleDB, EagleQueryComponen
 
 }
 
-bool eagledb_schema_remove_field_type_on_table(EagleDB *eagleDB, EagleQueryComponent fieldComponent )
+bool eagledb_schema_remove_field_type_on_table(EagleDB *eagleDB, uint64_t tableNameFastHash, uint64_t fieldNameFastHash )
 {
     EagleTable *table = NULL;
-
-    uint64_t tableNameFastHash;
-    uint64_t fieldNameFastHash;
-
-
-    if ( likely(fieldComponent.componentType == EAGLE_QUERY_COMPONENT_TYPE_FIELD ) )
-    {
-        tableNameFastHash = FAST_HASH_FUNC_SPTR( fieldComponent.asField.tableName );
-        fieldNameFastHash = FAST_HASH_FUNC_SPTR( fieldComponent.asField.fieldName );
-    }
-    else if ( fieldComponent.componentType == EAGLE_QUERY_COMPONENT_TYPE_FIELD_HASHED )
-    {
-        tableNameFastHash = fieldComponent.asFieldHashed.tableNameFastHash;
-        fieldNameFastHash = fieldComponent.asFieldHashed.fieldNameFastHash;
-    }
-    else
-    {
-        pt_print_stderr(
-            PT_STATSTR("Error: Unsupported component type in remove_field_type_on_table: "),
-            PT_UINT64( fieldComponent.componentType ),
-            PT_STATSTR(" ! Must be FIELD or FIELD_HASHED\n")
-        );
-
-        return false;
-    }
 
     table = eagledb_get_table_by_fasthash ( eagleDB, tableNameFastHash );
 
