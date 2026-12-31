@@ -7055,7 +7055,7 @@ EagleSearchResult *eagledb_search_with_filters(EagleDB *eagleDB, sized_ptr_t tab
 
             }
             // If we only care about a certain number of records, no sort by, just only fetch what we need
-            if ( unlikely(limitNumRecords != 0 && sortByFieldsList == NULL && joins == NULL && groupByComponents == NULL && limitNumRecords < numMatchedRecords) )
+            if ( unlikely(limitNumRecords != 0 && offsetResultsBy == 0 && sortByFieldsList == NULL && joins == NULL && groupByComponents == NULL && limitNumRecords < numMatchedRecords) )
             {
                 RECORD_ID_LIST_SIZE(matchedRecordIds) = numMatchedRecords = limitNumRecords;
             }
@@ -7238,18 +7238,35 @@ EagleSearchResult *eagledb_search_with_filters(EagleDB *eagleDB, sized_ptr_t tab
     else if ( limitNumRecords != 0 )
     {
         // No sort, so just report the limit as the total
-        numMatchedRecords = limitNumRecords < numMatchedRecords ? limitNumRecords : numMatchedRecords;
 
         if ( unlikely(offsetResultsBy > 0 ) )
         {
-            goto _handle_offset_nosort;
+            if ( unlikely(numMatchedRecords <= offsetResultsBy ) )
+            {
+                // No results past offset
+                eagle_search_result_free( searchResult );
+                eagle_tablefield_map_destroy( selectFieldMap );
+                eagle_tablefield_map_destroy( filterFieldMap );
+                return NULL;
+            }
+            numMatchedRecords -= offsetResultsBy;
+            searchResult->numRows = numMatchedRecords;
 
+            matchedRecords = searchResult->rows = & searchResult->rows[ offsetResultsBy ];
+
+            numMatchedRecords = limitNumRecords < numMatchedRecords ? limitNumRecords : numMatchedRecords;
+            searchResult->numRows = numMatchedRecords;
+
+        }
+        else
+        {
+            numMatchedRecords = limitNumRecords < numMatchedRecords ? limitNumRecords : numMatchedRecords;
+            searchResult->numRows = numMatchedRecords;
         }
 
     }
     else if ( offsetResultsBy > 0 )
     {
-        _handle_offset_nosort:
         if ( unlikely(numMatchedRecords <= offsetResultsBy ) )
         {
             // No results past offset

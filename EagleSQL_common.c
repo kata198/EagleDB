@@ -2467,6 +2467,12 @@ static int executeSelect(EagleDB *db, sized_ptr_t cmd, char **bigBuffer, EagleSe
                 );
                 break;
             }
+            case 6:
+            {
+                isAliasName = !( strncmp(possibleAliasName, "offset", 6) == 0 );
+                break;
+            }
+
             default:
                 isAliasName = true;
                 break;
@@ -2743,18 +2749,17 @@ static int executeSelect(EagleDB *db, sized_ptr_t cmd, char **bigBuffer, EagleSe
 
         *groupByComponents = eagle_query_component_list_create( groupByComponentsData, numGroupByComponents );
 
+        skipWhitespace(&cursor);
     }
 
 
     EagleSortBy_Field_List *sortByFieldsPtr = NULL;
 
-    /* Optional ORDER BY / SORT BY and LIMIT (SELECT only) */
+    /* Optional ORDER BY / SORT BY and LIMIT  */
 
-    skipWhitespace(&cursor);
 
     if ( matchKeyword(&cursor, "ORDER") )
     {
-
 
         if ( ! matchKeyword(&cursor, "BY") )
         {
@@ -2911,7 +2916,6 @@ static int executeSelect(EagleDB *db, sized_ptr_t cmd, char **bigBuffer, EagleSe
 
     size_t limitNumResults = 0;
 
-    skipWhitespace(&cursor);
     if (matchKeyword(&cursor, "LIMIT"))
     {
         skipWhitespace(&cursor);
@@ -2928,10 +2932,9 @@ static int executeSelect(EagleDB *db, sized_ptr_t cmd, char **bigBuffer, EagleSe
         cursor = endPtr;
     }
 
-    skipWhitespace(&cursor);
-
     size_t offsetResultsBy = 0;
 
+    // We allow OFFSET without a LIMIT. Other SQL will fail to parse this for some reason
     if ( matchKeyword(&cursor, "OFFSET"))
     {
         skipWhitespace(&cursor);
@@ -2941,7 +2944,7 @@ static int executeSelect(EagleDB *db, sized_ptr_t cmd, char **bigBuffer, EagleSe
         offsetResultsBy = strtoull(cursor, &endPtr, 10);
         if (endPtr == cursor || errno == ERANGE)
         {
-            pt_print_client_errorln(PT_STATSTR("Expected numeric value after LIMIT"));
+            pt_print_client_errorln(PT_STATSTR("Expected numeric value after OFFSET"));
             goto _fail;
         }
 
@@ -3288,7 +3291,7 @@ static int executeHelp(void)
         "\n"
         "Eagle SQL Client — available commands\n"
         "\n"
-        "  SELECT col (alias), ... FROM table (tablealias) (INNER/LEFT JOIN...) (WHERE ...) (ORDER/GROUP BY ...) (LIMIT n)\n"
+        "  SELECT col (alias), ... FROM table (tablealias) (INNER/LEFT JOIN...) (WHERE ...) (ORDER/GROUP BY ...) (LIMIT n) (OFFSET n)\n"
         "      Query a table\n"
         "\n"
         "  INSERT INTO table (col, ...) VALUES (val, ...)\n"

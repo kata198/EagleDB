@@ -366,7 +366,7 @@ See *eagle\_sql\_server\_client --help* for all options.
 Query a table.
 
 ```
-SELECT col (alias), ... FROM table (tablealias) (INNER/LEFT JOIN...) (WHERE ...) (ORDER/GROUP BY ...) (LIMIT n)
+SELECT col (alias), ... FROM table (tablealias) (INNER/LEFT JOIN...) (WHERE ...) (ORDER/GROUP BY ...) (LIMIT n) (OFFSET n)
 ```
 
 #### Inserting
