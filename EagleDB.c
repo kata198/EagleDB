@@ -314,7 +314,6 @@ EagleTable *eagledb_create_table(EagleDB *eagleDB, sized_ptr_t tableName, sized_
 
     if ( existingEagleTableHashItem != NULL )
     {
-        // TODO: Table Exists, wut do?  Modify indexes? Clean exit? Error?
         return NULL;
     }
 
@@ -710,7 +709,6 @@ EagleTable *eagledb_get_table_by_name(EagleDB *eagleDB, sized_ptr_t tableName)
 
 record_id_t eagledb_insert(EagleDB *eagleDB, sized_ptr_t tableName, uint64_t_list fieldNameFastHashes, EagleQueryComponent_Constant *fieldValueConstants)
 {
-    // TODO: Reimplement single insert?
     record_id_t *insertedIds = eagledb_insert_multi(eagleDB, tableName, fieldNameFastHashes, &fieldValueConstants, 1);
 
     record_id_t ret;
@@ -726,30 +724,6 @@ record_id_t eagledb_insert(EagleDB *eagleDB, sized_ptr_t tableName, uint64_t_lis
 
     return ret;
 }
-
-/*    EagleTable *table;
-
-    table = eagledb_get_table(eagleDB, tableName, tableNameSize);
-
-    record_id_t eagleId;
-
-
-    if ( unlikely( table == NULL ) )
-    {
-        // TODO CREATE ON INSERT. GOOD IDEA?
-
-        // Create with no indexes, they can be added later.
-        table = eagledb_create_table(eagleDB, tableName, tableNameSize, NULL, NULL, 0);
-    }
-
-    // TODO: Refactor this to use the stack instead of creating this on the heap
-    EagleTableRecord *newRecord = eagletable_record_create_with_fields( sized_ptr_t_create_local(fieldNames, fieldNameSizes), sized_ptr_t_create_local(fieldValues, fieldValueSizes) );
-
-    eagleId = eagletable_insert_record(table, newRecord);
-
-    return eagleId;
-*/
-//}
 
 record_id_t *eagledb_insert_multi(EagleDB *eagleDB, sized_ptr_t tableName, uint64_t_list fieldNameFastHashes, EagleQueryComponent_Constant **fieldValueConstants, size_t numRecords)
 {
@@ -986,14 +960,47 @@ record_id_t *eagledb_insert_multi(EagleDB *eagleDB, sized_ptr_t tableName, uint6
 }
 
 
+// MARK: here
+static inline __attribute__((always_inline)) void _eagledb_filter_constant_compare_order_inputs(EagleFilter_Comparison *comparisonPtr, EagleQueryComponent **outLeftSidePtr, EagleQueryComponent **outRightSidePtr)
+{
+    if ( likely(comparisonPtr->leftSide.componentType == EAGLE_QUERY_COMPONENT_TYPE_FIELD_HASHED ) )
+    {
+        *outLeftSidePtr = & comparisonPtr->leftSide;
+        *outRightSidePtr = & comparisonPtr->rightSide;
+    }
+    else //if ( likely(comparison.rightSide.componentType == EAGLE_QUERY_COMPONENT_TYPE_FIELD_HASHED ))
+
+    {
+        // Just assume for now that one side is always a field.
+
+        // Flip the side.
+        *outLeftSidePtr = & comparisonPtr->rightSide;
+        *outRightSidePtr = & comparisonPtr->leftSide;
+    }
+/*    else
+    {
+        // Invalid component type for this function
+        pt_print_client_error( PT_STATSTR("constant compare requires 1 side to be a field.\n") );
+        *outLeftSidePtr = NULL;
+        *outRightSidePtr = NULL;
+    }
+*/
+}
+
 static record_id_t *_eagledb_filter_table_record_ids_comparison_manual_equals(EagleTable *table, EagleFilter_Comparison comparison, const record_id_t *leftRecordIds, size_t numLeftRecordIds, record_id_t_list *allRecordIds, size_t *outNumIds)
 {
-    sized_ptr_t compareData = comparison.rightSide.asConstant.data;
+    EagleQueryComponent *leftSidePtr;
+    EagleQueryComponent *rightSidePtr;
+
+    _eagledb_filter_constant_compare_order_inputs(&comparison, &leftSidePtr, &rightSidePtr);
+
+
+    sized_ptr_t compareData = rightSidePtr->asConstant.data;
 
 
     uint64_t fieldNameFastHash;
 
-    fieldNameFastHash = comparison.leftSide.asFieldHashed.fieldNameFastHash;
+    fieldNameFastHash = leftSidePtr->asFieldHashed.fieldNameFastHash;
 
     size_t newNumMatchedRecordIds;
 
@@ -1476,12 +1483,18 @@ static record_id_t *_eagledb_filter_table_record_ids_comparison_manual_notin(Eag
 
 static record_id_t *_eagledb_filter_table_record_ids_comparison_manual_notequals(EagleTable *table, EagleFilter_Comparison comparison, record_id_t *leftRecordIds, size_t numLeftRecordIds, record_id_t_list *allRecordIds, size_t *outNumIds)
 {
-    sized_ptr_t compareData = comparison.rightSide.asConstant.data;
+    EagleQueryComponent *leftSidePtr;
+    EagleQueryComponent *rightSidePtr;
+
+    _eagledb_filter_constant_compare_order_inputs(&comparison, &leftSidePtr, &rightSidePtr);
+
+
+    sized_ptr_t compareData = rightSidePtr->asConstant.data;
 
 
     uint64_t fieldNameFastHash;
 
-    fieldNameFastHash = comparison.leftSide.asFieldHashed.fieldNameFastHash;
+    fieldNameFastHash = leftSidePtr->asFieldHashed.fieldNameFastHash;
 
     size_t newNumMatchedRecordIds;
 
@@ -1564,8 +1577,16 @@ static record_id_t *_eagledb_filter_table_record_ids_comparison_manual_notequals
 
 static record_id_t *_eagledb_filter_table_record_ids_comparison_equals(EagleTable *table, EagleFilter_Comparison comparison, const record_id_t *leftRecordIds, size_t numLeftRecordIds, EagleTableIndex *fieldIndex, record_id_t_list *allRecordIds, size_t *outNumIds)
 {
-    // TODO: REWRITE THIS SO LEFT ISNT ALWAYS A FETCH FIELD?
+    EagleQueryComponent *leftSidePtr;
+    EagleQueryComponent *rightSidePtr;
 
+    _eagledb_filter_constant_compare_order_inputs(&comparison, &leftSidePtr, &rightSidePtr);
+
+
+    // TODO: Could technically equal another field on the same table.. JOIN path doesn't use this
+    EagleQueryComponent_Constant rightSideConstant;
+
+    rightSideConstant = rightSidePtr->asConstant;
 
 
     // Get the index HashMap for this field name (leftSideValue)
@@ -1583,9 +1604,9 @@ static record_id_t *_eagledb_filter_table_record_ids_comparison_equals(EagleTabl
             // TODO: REWRITE RIGHT SIDE TO SUPPORT OTHER THAN CONSTANT VALUE?
             // Find ids by the requested value. NOTE: We get back a list of pointers we need to dereference
             record_id_t *theseMatchedIds;
-            if ( likely( SIZED_PTR_SIZE(comparison.rightSide.asConstant.data) > 0 ) )
+            if ( likely( SIZED_PTR_SIZE(rightSideConstant.data) > 0 ) )
             {
-                theseMatchedIds = (record_id_t *) chainmap_find_derefed_values_by_key(fieldValueToIdsMap, comparison.rightSide.asConstant.data, &numTheseMatchedIds);
+                theseMatchedIds = (record_id_t *) chainmap_find_derefed_values_by_key(fieldValueToIdsMap, rightSideConstant.data, &numTheseMatchedIds);
             }
             else
             {
@@ -1640,7 +1661,7 @@ static record_id_t *_eagledb_filter_table_record_ids_comparison_equals(EagleTabl
             bool     wasReadValueSuccessUnsigned;
             bool     isSearchValueNullUnsigned;
 
-            searchValueUnsigned = sized_ptr_t_as_uint64( comparison.rightSide.asConstant.data, &isSearchValueNullUnsigned, &wasReadValueSuccessUnsigned);
+            searchValueUnsigned = sized_ptr_t_as_uint64( rightSideConstant.data, &isSearchValueNullUnsigned, &wasReadValueSuccessUnsigned);
 
             if ( ! wasReadValueSuccessUnsigned )
             {
@@ -1705,7 +1726,7 @@ static record_id_t *_eagledb_filter_table_record_ids_comparison_equals(EagleTabl
             bool     wasReadValueSuccessSigned;
             bool     isSearchValueNullSigned;
 
-            searchValueSigned = sized_ptr_t_as_int64( comparison.rightSide.asConstant.data, &isSearchValueNullSigned, &wasReadValueSuccessSigned);
+            searchValueSigned = sized_ptr_t_as_int64( rightSideConstant.data, &isSearchValueNullSigned, &wasReadValueSuccessSigned);
 
             // TODO: IS NULL IS VALID HERE
 
@@ -2302,7 +2323,16 @@ static record_id_t *_eagledb_filter_table_record_ids_comparison_notin(EagleTable
 
 static record_id_t *_eagledb_filter_table_record_ids_comparison_notequals(EagleTable *table, EagleFilter_Comparison comparison, const record_id_t *leftRecordIds, size_t numLeftRecordIds, EagleTableIndex *fieldIndex, record_id_t_list *allRecordIds, size_t *outNumIds)
 {
-    // TODO: Assume right is a constant
+    EagleQueryComponent *leftSidePtr;
+    EagleQueryComponent *rightSidePtr;
+
+    _eagledb_filter_constant_compare_order_inputs(&comparison, &leftSidePtr, &rightSidePtr);
+
+
+    // TODO: Could technically equal another field on the same table.. JOIN path doesn't use this
+    EagleQueryComponent_Constant rightSideConstant;
+
+    rightSideConstant = rightSidePtr->asConstant;
 
 
     record_id_t *theseMatchedIds;
@@ -2322,10 +2352,9 @@ static record_id_t *_eagledb_filter_table_record_ids_comparison_notequals(EagleT
                 return NULL;
             }
 
-
             // Check if it is a null check. I
-            if ( likely( SIZED_PTR_SIZE( comparison.rightSide.asConstant.data) > 0 ) )
-                theseMatchedIds  = (record_id_t*)chainmap_find_derefed_values_by_key(fieldValueToIdsMap, comparison.rightSide.asConstant.data, &numTheseMatchedIds);
+            if ( likely( SIZED_PTR_SIZE( rightSideConstant.data) > 0 ) )
+                theseMatchedIds  = (record_id_t*)chainmap_find_derefed_values_by_key(fieldValueToIdsMap, rightSideConstant.data, &numTheseMatchedIds);
             else
             {
                 // IS NOT NULL check. Grab all record id values in this index, those are the ones which are not null.
@@ -2343,7 +2372,7 @@ static record_id_t *_eagledb_filter_table_record_ids_comparison_notequals(EagleT
             bool     wasReadValueSuccessUnsigned;
             bool     isSearchValueNullUnsigned;
 
-            searchValueUnsigned = sized_ptr_t_as_uint64( comparison.rightSide.asConstant.data, &isSearchValueNullUnsigned, &wasReadValueSuccessUnsigned);
+            searchValueUnsigned = sized_ptr_t_as_uint64( rightSideConstant.data, &isSearchValueNullUnsigned, &wasReadValueSuccessUnsigned);
 
             if ( ! wasReadValueSuccessUnsigned )
             {
@@ -2377,7 +2406,7 @@ static record_id_t *_eagledb_filter_table_record_ids_comparison_notequals(EagleT
             bool     wasReadValueSuccessSigned;
             bool     isSearchValueNullSigned;
 
-            searchValueSigned = sized_ptr_t_as_int64( comparison.rightSide.asConstant.data, &isSearchValueNullSigned, &wasReadValueSuccessSigned);
+            searchValueSigned = sized_ptr_t_as_int64( rightSideConstant.data, &isSearchValueNullSigned, &wasReadValueSuccessSigned);
 
             if ( ! wasReadValueSuccessSigned )
             {
@@ -2464,7 +2493,16 @@ static record_id_t *_eagledb_filter_table_record_ids_comparison_notequals(EagleT
 // parent function of all the < > >= etc
 static inline record_id_t *_eagledb_filter_table_record_ids_comparison_numeric64_unsigned(EagleTable *table, EagleFilter_Comparison comparison, const record_id_t *leftRecordIds, size_t numLeftRecordIds, size_t *outNumIds, EagleTableIndex *fieldIndex, EagleRBTree_SearchFunction_unsigned *rbtreeFuncPtr)
 {
-    // TODO: REWRITE THIS SO LEFT ISNT ALWAYS A FETCH FIELD?
+    EagleQueryComponent *leftSidePtr;
+    EagleQueryComponent *rightSidePtr;
+
+    _eagledb_filter_constant_compare_order_inputs(&comparison, &leftSidePtr, &rightSidePtr);
+
+
+    // TODO: Could technically equal another field on the same table.. JOIN path doesn't use this
+    EagleQueryComponent_Constant rightSideConstant;
+
+    rightSideConstant = rightSidePtr->asConstant;
 
     // Get the index HashMap for this field name (leftSideValue)
 
@@ -2473,8 +2511,7 @@ static inline record_id_t *_eagledb_filter_table_record_ids_comparison_numeric64
 
         case EAGLETABLE_INDEX_TYPE_BYTES:
 
-            // TODO: NO NULL TERMINATOR
-            fprintf(stderr, "Invalid index type '%s' for numeric64 comparison. Cannot use Bytes. Must use a Numeric64 index!\n", SIZED_PTR_AS(comparison.leftSide.asFieldHashed.fieldName, char*));
+            pt_print_client_error( PT_STATSTR("Invalid index type on '"), PT_SIZED_PTR(leftSidePtr->asFieldHashed.fieldName), PT_STATSTR("' . Cannot use Bytes. Must use a Numeric64 Index!\n") );
             *outNumIds = 0;
             return NULL;
 
@@ -2486,7 +2523,7 @@ static inline record_id_t *_eagledb_filter_table_record_ids_comparison_numeric64
             bool     wasReadValueSuccessUnsigned;
             bool     isSearchValueNullUnsigned;
 
-            searchValueUnsigned = sized_ptr_t_as_uint64( comparison.rightSide.asConstant.data, &isSearchValueNullUnsigned, &wasReadValueSuccessUnsigned);
+            searchValueUnsigned = sized_ptr_t_as_uint64( rightSideConstant.data, &isSearchValueNullUnsigned, &wasReadValueSuccessUnsigned);
 
             if ( ! wasReadValueSuccessUnsigned )
             {
@@ -2501,8 +2538,8 @@ static inline record_id_t *_eagledb_filter_table_record_ids_comparison_numeric64
 
     }
 
-    // TODO: No null terminator
-    fprintf(stderr, "Unsupported index type on '%s' for numeric64 operation : %u\n", SIZED_PTR_AS(comparison.leftSide.asFieldHashed.fieldName, char*), fieldIndex->indexType);
+    pt_print_client_errorln( PT_STATSTR("Unsupported index type on '"), PT_SIZED_PTR( leftSidePtr->asFieldHashed.fieldName), PT_STATSTR("' for numeric64 operation: "), PT_UINT64( (uint64_t)fieldIndex->indexType) );
+    *outNumIds = 0;
     return NULL;
 
 }
@@ -2945,10 +2982,9 @@ static inline record_id_t *_eagledb_filter_table_record_ids_comparison_range_num
 
 }
 
-// TODO: Can we refactor this better? for choosing signed or unsigned version of rbtree?
 EagleTableIndex *_eagledb_get_index_for_comparison(EagleTable *table, EagleFilter_Comparison comparison)
 {
-    if ( comparison.leftSide.componentType == EAGLE_QUERY_COMPONENT_TYPE_FIELD_HASHED )
+    if ( likely(comparison.leftSide.componentType == EAGLE_QUERY_COMPONENT_TYPE_FIELD_HASHED ) )
         return eagletable_get_index_for_field_by_fasthash( table, comparison.leftSide.asFieldHashed.fieldNameFastHash );
 
     if ( comparison.rightSide.componentType == EAGLE_QUERY_COMPONENT_TYPE_FIELD_HASHED )
@@ -2959,10 +2995,20 @@ EagleTableIndex *_eagledb_get_index_for_comparison(EagleTable *table, EagleFilte
 
 static record_id_t *_eagledb_filter_table_record_ids_comparison_manual_lt(EagleTable *table, EagleFilter_Comparison comparison, const record_id_t *leftRecordIds, size_t numLeftRecordIds, size_t *outNumIds)
 {
+    EagleQueryComponent *leftSidePtr;
+    EagleQueryComponent *rightSidePtr;
+
+    _eagledb_filter_constant_compare_order_inputs(&comparison, &leftSidePtr, &rightSidePtr);
+
+
+    // TODO: Could technically equal another field on the same table.. JOIN path doesn't use this
+    EagleQueryComponent_Constant rightSideConstant;
+
+    rightSideConstant = rightSidePtr->asConstant;
 
     uint64_t fieldNameFastHash;
 
-    fieldNameFastHash = comparison.leftSide.asFieldHashed.fieldNameFastHash;
+    fieldNameFastHash = leftSidePtr->asFieldHashed.fieldNameFastHash;
 
     EagleSchema_Field_Type fieldType;
 
@@ -2975,7 +3021,7 @@ static record_id_t *_eagledb_filter_table_record_ids_comparison_manual_lt(EagleT
 
     EagleSchema_Field_Type constantType;
 
-    constantType = comparison.rightSide.asConstant.dataType;
+    constantType = rightSideConstant.dataType;
 
     if ( constantType == EAGLE_SCHEMA_FIELD_TYPE_BYTES )
         constantType = EAGLE_SCHEMA_FIELD_TYPE_INTEGER_SIGNED;
@@ -2994,15 +3040,15 @@ static record_id_t *_eagledb_filter_table_record_ids_comparison_manual_lt(EagleT
     switch( constantType )
     {
         case EAGLE_SCHEMA_FIELD_TYPE_INTEGER_UNSIGNED:
-            *comparisonValueBoxAsUint = sized_ptr_t_as_uint64( comparison.rightSide.asConstant.data, &comparisonIsNull, &comparisonSuccessfulRead );
+            *comparisonValueBoxAsUint = sized_ptr_t_as_uint64( rightSideConstant.data, &comparisonIsNull, &comparisonSuccessfulRead );
             break;
         case EAGLE_SCHEMA_FIELD_TYPE_FLOAT:
-            *comparisonValueBoxAsDouble = sized_ptr_t_as_double( comparison.rightSide.asConstant.data, &comparisonIsNull, &comparisonSuccessfulRead );
+            *comparisonValueBoxAsDouble = sized_ptr_t_as_double( rightSideConstant.data, &comparisonIsNull, &comparisonSuccessfulRead );
             break;
 
         case EAGLE_SCHEMA_FIELD_TYPE_INTEGER_SIGNED:
         default:
-            *comparisonValueBoxAsInt = sized_ptr_t_as_int64( comparison.rightSide.asConstant.data, &comparisonIsNull, &comparisonSuccessfulRead );
+            *comparisonValueBoxAsInt = sized_ptr_t_as_int64( rightSideConstant.data, &comparisonIsNull, &comparisonSuccessfulRead );
             break;
     }
 
@@ -3171,9 +3217,19 @@ static record_id_t *_eagledb_filter_table_record_ids_comparison_manual_lt(EagleT
 static record_id_t *_eagledb_filter_table_record_ids_comparison_manual_lte(EagleTable *table, EagleFilter_Comparison comparison, const record_id_t *leftRecordIds, size_t numLeftRecordIds, size_t *outNumIds)
 {
 
+    EagleQueryComponent *leftSidePtr;
+    EagleQueryComponent *rightSidePtr;
+
+    _eagledb_filter_constant_compare_order_inputs(&comparison, &leftSidePtr, &rightSidePtr);
+
+
+    // TODO: Could technically equal another field on the same table.. JOIN path doesn't use this
+    EagleQueryComponent_Constant rightSideConstant;
+
+    rightSideConstant = rightSidePtr->asConstant;
     uint64_t fieldNameFastHash;
 
-    fieldNameFastHash = comparison.leftSide.asFieldHashed.fieldNameFastHash;
+    fieldNameFastHash = leftSidePtr->asFieldHashed.fieldNameFastHash;
 
     EagleSchema_Field_Type fieldType;
 
@@ -3186,7 +3242,7 @@ static record_id_t *_eagledb_filter_table_record_ids_comparison_manual_lte(Eagle
 
     EagleSchema_Field_Type constantType;
 
-    constantType = comparison.rightSide.asConstant.dataType;
+    constantType = rightSideConstant.dataType;
 
     if ( constantType == EAGLE_SCHEMA_FIELD_TYPE_BYTES )
         constantType = EAGLE_SCHEMA_FIELD_TYPE_INTEGER_SIGNED;
@@ -3205,15 +3261,15 @@ static record_id_t *_eagledb_filter_table_record_ids_comparison_manual_lte(Eagle
     switch( constantType )
     {
         case EAGLE_SCHEMA_FIELD_TYPE_INTEGER_UNSIGNED:
-            *comparisonValueBoxAsUint = sized_ptr_t_as_uint64( comparison.rightSide.asConstant.data, &comparisonIsNull, &comparisonSuccessfulRead );
+            *comparisonValueBoxAsUint = sized_ptr_t_as_uint64( rightSideConstant.data, &comparisonIsNull, &comparisonSuccessfulRead );
             break;
         case EAGLE_SCHEMA_FIELD_TYPE_FLOAT:
-            *comparisonValueBoxAsDouble = sized_ptr_t_as_double( comparison.rightSide.asConstant.data, &comparisonIsNull, &comparisonSuccessfulRead );
+            *comparisonValueBoxAsDouble = sized_ptr_t_as_double( rightSideConstant.data, &comparisonIsNull, &comparisonSuccessfulRead );
             break;
 
         case EAGLE_SCHEMA_FIELD_TYPE_INTEGER_SIGNED:
         default:
-            *comparisonValueBoxAsInt = sized_ptr_t_as_int64( comparison.rightSide.asConstant.data, &comparisonIsNull, &comparisonSuccessfulRead );
+            *comparisonValueBoxAsInt = sized_ptr_t_as_int64( rightSideConstant.data, &comparisonIsNull, &comparisonSuccessfulRead );
             break;
     }
 
@@ -3382,10 +3438,20 @@ static record_id_t *_eagledb_filter_table_record_ids_comparison_manual_lte(Eagle
 
 static record_id_t *_eagledb_filter_table_record_ids_comparison_manual_gt(EagleTable *table, EagleFilter_Comparison comparison, const record_id_t *leftRecordIds, size_t numLeftRecordIds, size_t *outNumIds)
 {
+    EagleQueryComponent *leftSidePtr;
+    EagleQueryComponent *rightSidePtr;
+
+    _eagledb_filter_constant_compare_order_inputs(&comparison, &leftSidePtr, &rightSidePtr);
+
+
+    // TODO: Could technically equal another field on the same table.. JOIN path doesn't use this
+    EagleQueryComponent_Constant rightSideConstant;
+
+    rightSideConstant = rightSidePtr->asConstant;
 
     uint64_t fieldNameFastHash;
 
-    fieldNameFastHash = comparison.leftSide.asFieldHashed.fieldNameFastHash;
+    fieldNameFastHash = leftSidePtr->asFieldHashed.fieldNameFastHash;
 
     EagleSchema_Field_Type fieldType;
 
@@ -3398,7 +3464,7 @@ static record_id_t *_eagledb_filter_table_record_ids_comparison_manual_gt(EagleT
 
     EagleSchema_Field_Type constantType;
 
-    constantType = comparison.rightSide.asConstant.dataType;
+    constantType = rightSideConstant.dataType;
 
     if ( constantType == EAGLE_SCHEMA_FIELD_TYPE_BYTES )
         constantType = EAGLE_SCHEMA_FIELD_TYPE_INTEGER_SIGNED;
@@ -3417,15 +3483,15 @@ static record_id_t *_eagledb_filter_table_record_ids_comparison_manual_gt(EagleT
     switch( constantType )
     {
         case EAGLE_SCHEMA_FIELD_TYPE_INTEGER_UNSIGNED:
-            *comparisonValueBoxAsUint = sized_ptr_t_as_uint64( comparison.rightSide.asConstant.data, &comparisonIsNull, &comparisonSuccessfulRead );
+            *comparisonValueBoxAsUint = sized_ptr_t_as_uint64( rightSideConstant.data, &comparisonIsNull, &comparisonSuccessfulRead );
             break;
         case EAGLE_SCHEMA_FIELD_TYPE_FLOAT:
-            *comparisonValueBoxAsDouble = sized_ptr_t_as_double( comparison.rightSide.asConstant.data, &comparisonIsNull, &comparisonSuccessfulRead );
+            *comparisonValueBoxAsDouble = sized_ptr_t_as_double( rightSideConstant.data, &comparisonIsNull, &comparisonSuccessfulRead );
             break;
 
         case EAGLE_SCHEMA_FIELD_TYPE_INTEGER_SIGNED:
         default:
-            *comparisonValueBoxAsInt = sized_ptr_t_as_int64( comparison.rightSide.asConstant.data, &comparisonIsNull, &comparisonSuccessfulRead );
+            *comparisonValueBoxAsInt = sized_ptr_t_as_int64( rightSideConstant.data, &comparisonIsNull, &comparisonSuccessfulRead );
             break;
     }
 
@@ -3592,10 +3658,20 @@ static record_id_t *_eagledb_filter_table_record_ids_comparison_manual_gt(EagleT
 }
 static record_id_t *_eagledb_filter_table_record_ids_comparison_manual_gte(EagleTable *table, EagleFilter_Comparison comparison, const record_id_t *leftRecordIds, size_t numLeftRecordIds, size_t *outNumIds)
 {
+    EagleQueryComponent *leftSidePtr;
+    EagleQueryComponent *rightSidePtr;
+
+    _eagledb_filter_constant_compare_order_inputs(&comparison, &leftSidePtr, &rightSidePtr);
+
+
+    // TODO: Could technically equal another field on the same table.. JOIN path doesn't use this
+    EagleQueryComponent_Constant rightSideConstant;
+
+    rightSideConstant = rightSidePtr->asConstant;
 
     uint64_t fieldNameFastHash;
 
-    fieldNameFastHash = comparison.leftSide.asFieldHashed.fieldNameFastHash;
+    fieldNameFastHash = leftSidePtr->asFieldHashed.fieldNameFastHash;
 
     EagleSchema_Field_Type fieldType;
 
@@ -3608,7 +3684,7 @@ static record_id_t *_eagledb_filter_table_record_ids_comparison_manual_gte(Eagle
 
     EagleSchema_Field_Type constantType;
 
-    constantType = comparison.rightSide.asConstant.dataType;
+    constantType = rightSideConstant.dataType;
 
     if ( constantType == EAGLE_SCHEMA_FIELD_TYPE_BYTES )
         constantType = EAGLE_SCHEMA_FIELD_TYPE_INTEGER_SIGNED;
@@ -3627,15 +3703,15 @@ static record_id_t *_eagledb_filter_table_record_ids_comparison_manual_gte(Eagle
     switch( constantType )
     {
         case EAGLE_SCHEMA_FIELD_TYPE_INTEGER_UNSIGNED:
-            *comparisonValueBoxAsUint = sized_ptr_t_as_uint64( comparison.rightSide.asConstant.data, &comparisonIsNull, &comparisonSuccessfulRead );
+            *comparisonValueBoxAsUint = sized_ptr_t_as_uint64( rightSideConstant.data, &comparisonIsNull, &comparisonSuccessfulRead );
             break;
         case EAGLE_SCHEMA_FIELD_TYPE_FLOAT:
-            *comparisonValueBoxAsDouble = sized_ptr_t_as_double( comparison.rightSide.asConstant.data, &comparisonIsNull, &comparisonSuccessfulRead );
+            *comparisonValueBoxAsDouble = sized_ptr_t_as_double( rightSideConstant.data, &comparisonIsNull, &comparisonSuccessfulRead );
             break;
 
         case EAGLE_SCHEMA_FIELD_TYPE_INTEGER_SIGNED:
         default:
-            *comparisonValueBoxAsInt = sized_ptr_t_as_int64( comparison.rightSide.asConstant.data, &comparisonIsNull, &comparisonSuccessfulRead );
+            *comparisonValueBoxAsInt = sized_ptr_t_as_int64( rightSideConstant.data, &comparisonIsNull, &comparisonSuccessfulRead );
             break;
     }
 
@@ -3800,8 +3876,17 @@ static record_id_t *_eagledb_filter_table_record_ids_comparison_manual_gte(Eagle
     return manualFilteredRecordIds;
 
 }
+
+
 static record_id_t *_eagledb_filter_table_record_ids_comparison_like(EagleTable *table, EagleFilter_Comparison comparison, const record_id_t *leftRecordIds, size_t numLeftRecordIds, size_t *outNumIds)
 {
+
+    if ( unlikely(comparison.leftSide.componentType != EAGLE_QUERY_COMPONENT_TYPE_FIELD_HASHED || comparison.rightSide.componentType != EAGLE_QUERY_COMPONENT_TYPE_CONSTANT ) )
+    {
+        pt_print_client_error( PT_STATSTR("Query error: LIKE expression must have left side as a field, right side as a constant.\n") );
+        *outNumIds = 0;
+        return NULL;
+    }
 
     uint64_t fieldNameFastHash;
 
@@ -3856,6 +3941,12 @@ static record_id_t *_eagledb_filter_table_record_ids_comparison_like(EagleTable 
 
 static record_id_t *_eagledb_filter_table_record_ids_comparison_notlike(EagleTable *table, EagleFilter_Comparison comparison, const record_id_t *leftRecordIds, size_t numLeftRecordIds, size_t *outNumIds)
 {
+    if ( unlikely(comparison.leftSide.componentType != EAGLE_QUERY_COMPONENT_TYPE_FIELD_HASHED || comparison.rightSide.componentType != EAGLE_QUERY_COMPONENT_TYPE_CONSTANT ) )
+    {
+        pt_print_client_error( PT_STATSTR("Query error: LIKE expression must have left side as a field, right side as a constant.\n") );
+        *outNumIds = 0;
+        return NULL;
+    }
 
     uint64_t fieldNameFastHash;
 
@@ -3946,16 +4037,15 @@ static record_id_t *_eagledb_filter_table_record_ids_comparison_range_indexed(Ea
 record_id_t *_eagledb_filter_table_record_ids_comparison(EagleTable *table, EagleFilter_Comparison comparison, const record_id_t *leftRecordIds, size_t numLeftRecordIds, record_id_t_list *allRecordIds, size_t *outNumIds)
 {
 
-    // TODO: Check that at least one field is present, otherwise we need to divert to constant filtering methods
-    //           (which need to be created)
+    // Check that at least one field is present, otherwise we need to divert to constant filtering methods
 
 
     uint64_t thisTableNameFastHash = HASHED_SIZED_PTR_HASH_KEY(table->tableName);
 
-    // TODO: Need to refactor hashing to be additive rather than replacing. For now, we hash before calling
+    // Check if we were passed comparison from the join engine on another table. Is this still needed?
     if ( comparison.leftSide.componentType == EAGLE_QUERY_COMPONENT_TYPE_FIELD_HASHED )
     {
-        if ( comparison.leftSide.asFieldHashed.useTableFastHash != thisTableNameFastHash )
+        if ( unlikely(comparison.leftSide.asFieldHashed.useTableFastHash != thisTableNameFastHash ))
         {
             *outNumIds = numLeftRecordIds;
             return leftRecordIds;
@@ -3964,7 +4054,7 @@ record_id_t *_eagledb_filter_table_record_ids_comparison(EagleTable *table, Eagl
 
     if ( comparison.rightSide.componentType == EAGLE_QUERY_COMPONENT_TYPE_FIELD_HASHED )
     {
-        if ( comparison.rightSide.asFieldHashed.useTableFastHash != thisTableNameFastHash )
+        if ( unlikely(comparison.rightSide.asFieldHashed.useTableFastHash != thisTableNameFastHash ))
         {
             *outNumIds = numLeftRecordIds;
             return leftRecordIds;
@@ -4088,14 +4178,6 @@ record_id_t *_eagledb_filter_table_record_ids_comparison(EagleTable *table, Eagl
 
 record_id_t *_eagledb_filter_table_record_ids_group(EagleTable *table, EagleFilter_Group filterGroup, EagleFilter_Merge_Type firstMergeType, record_id_t *leftRecordIds, size_t numLeftRecordIds, record_id_t_list *allRecordIds, size_t *outNumIds)
 {
-/*    if ( unlikely( filterGroup.numGroupMembers ) == 0 )
-    {
-        // NOTE: Do we need this? Should be already found at parsing
-        fprintf(stderr, "Panic: Tried to pass a filter merge group with no members!\n");
-        *outNumIds = 0;
-        return NULL;
-    }
-*/
 
     if ( unlikely( filterGroup.numGroupMembers ) == 0 )
         return leftRecordIds;
@@ -4103,9 +4185,6 @@ record_id_t *_eagledb_filter_table_record_ids_group(EagleTable *table, EagleFilt
     record_id_t *origLeftRecordIds;
 
     origLeftRecordIds = leftRecordIds;
-
-    // TODO: Make a list of negative filters when leftRecordIds=NULL and move them to the end of the line.
-    //         Same result within a group, but we will prevent operations using the master list of record ids (expensive)
 
     EagleFilter_Merge_Type leftMergeType = firstMergeType;
 
@@ -4223,8 +4302,6 @@ record_id_t *_eagledb_filter_table_record_ids_group(EagleTable *table, EagleFilt
 record_id_t *eagledb_search_table_with_filters_get_ids(EagleDB *eagleDB, EagleTable *table, EagleFilter *filter, size_t *outNumRecords)
 {
 
-// TODO: Probably need a TableFieldData which also lists table name origin as well, for when fieldnames overlap
-
     if ( unlikely(filter == NULL) )
     {
         // select requested fields from ALL records in this table
@@ -4242,25 +4319,6 @@ record_id_t *eagledb_search_table_with_filters_get_ids(EagleDB *eagleDB, EagleTa
         return allIds;
     }
 
-    /*
- *{enum:ExpressionType}
-    if ExpressionType == LOGICAL:
-        {enum:MergeOperationType}
-        {size_t:numChildren}
-        { foreach 0..numChildren }
-            goto Expression
-      elif ExpressionType == COMPARISON:
-             {enum:fieldType}
-             {size_t:leftSize}
-             {char[leftSize]:bytes}
-             {enum:ComparisonOperationType}
-             {size_t:rightSize}
-             {char[rightSize]:bytes}
-*/
-
-
-
-    // TODO: Can we have the old NULL path available for when we don't need fetch all ids first?
 
     record_id_t_list allRecordIds[1];
 
@@ -4272,7 +4330,9 @@ record_id_t *eagledb_search_table_with_filters_get_ids(EagleDB *eagleDB, EagleTa
     record_id_t *matchedRecordIds = NULL;
 
 
-    // TODO: SQL server/client enforces always a root group
+    // SQL server/client enforces always a root group
+    matchedRecordIds = _eagledb_filter_table_record_ids_group(table, filter->group, EAGLEFILTER_MERGE_TYPE_NONE, NULL, 0, allRecordIds, &numMatchedRecordIds);
+    #if 0
     if ( unlikely(filter->filterType == EAGLEFILTER_TYPE_COMPARISON ))
     {
         // Just one comparison
@@ -4284,6 +4344,7 @@ record_id_t *eagledb_search_table_with_filters_get_ids(EagleDB *eagleDB, EagleTa
         // Apply the merge group, recursively
         matchedRecordIds = _eagledb_filter_table_record_ids_group(table, filter->group, EAGLEFILTER_MERGE_TYPE_NONE, NULL, 0, allRecordIds, &numMatchedRecordIds);
     }
+    #endif
 
 //    record_id_t_list_free(allRecordIds);
 
@@ -4322,7 +4383,7 @@ static bool is_uint64_in_list(uint64_t needle, uint64_t *haystack, size_t numIte
 }
 #endif
 
-// branchless, but is it faster in this case?
+
 static size_t find_uint64_in_list(uint64_t needle, uint64_t *haystack, size_t numItems, bool *outDidFind)
 {
     bool didFind = false;
@@ -4452,6 +4513,7 @@ static EagleSearchResult *_eagledb_calculate_multi_aggregate_results(EagleQueryC
         {
             case EAGLE_QUERY_COMPONENT_FIELD_NORMAL:
             {
+                //sqlite3 bare field in aggregates
 
                 // TODO: This does not work correctly. firstRow needs to be after the aggregates are applied, not before.
                 resultRow[selectFieldNum] = firstRow[selectFieldNum];
@@ -4614,8 +4676,7 @@ static EagleSearchResult *_eagledb_calculate_multi_aggregate_results(EagleQueryC
                     default:
 
                     {
-                        // TODO: EagleSQL_common should handle this validation earlier in the process
-                        pt_print_client_error( PT_STATSTR("Cannot perform SUM on a field of type 'BYTES'. Use `SET FIELD TYPE` to change it.\n"));
+                        pt_print_stderr( PT_STATSTR("Somehow got an unknown schema type in aggregate function.\n") );
                         return NULL;
                         break;
                     }
@@ -4768,8 +4829,6 @@ static EagleSearchResult *_eagledb_calculate_multi_aggregate_results(EagleQueryC
                     case EAGLE_SCHEMA_FIELD_TYPE_INTEGER_UNSIGNED:
                     {
 
-                        // TODO: Unsigned int should accumulate into a uint64_t, which then is converted to a double in the last step?
-                        //         Does that work to support larger value calculations? Investigate.
                         for ( size_t rowNum=0; rowNum < numResultRows; rowNum++ )
                         {
                             uint64_t fieldRecordValue;
@@ -4881,9 +4940,7 @@ static EagleSearchResult *_eagledb_calculate_multi_aggregate_results(EagleQueryC
                     default:
 
                     {
-                        // TODO: EagleSQL_common should handle this validation earlier in the process
-                        pt_print_client_error( PT_STATSTR("Cannot perform SUM on a field of type "), PT_UINT64((uint64_t)storedFieldTypes[selectFieldNum]),
-                            PT_STATSTR(" . Use `SET FIELD TYPE` to change it.\n")
+                        pt_print_stderr( PT_STATSTR("Unknown field type in SUM (should never happen). Field type is: "), PT_UINT64((uint64_t)storedFieldTypes[selectFieldNum])
                         );
                         return NULL;
                         break;
@@ -5091,7 +5148,6 @@ static EagleTableRecord_Field *** _eagledb_rows_split_into_distinct_multi( Eagle
 }
 
 
-// TODO: Can we just make a select method that inserts into the result list in sorted order?
 static bool _eagledb_sort_rows(EagleTable **allTables, uint64_t_list allTableFastHashesList, EagleTableRecord_Field **matchedRecords, size_t numMatchedRecords, size_t limitNumRecords, EagleSchema_Field_Type *selectComponentFieldTypes, size_t numSelectComponents, EagleTableFieldMap *tableFieldMap,
                                                 uint64_t *componentAliases, EagleSortBy_Field_List *sortByFieldsList, size_t *outNumMatchedRecords )
 {
@@ -5152,7 +5208,8 @@ static bool _eagledb_sort_rows(EagleTable **allTables, uint64_t_list allTableFas
                         &didMatch
         );
 
-        // TODO: This will never hit because we forcibly add all of the sort fields to the table field map, so you can sort on fields not selected.
+
+        // This will never hit because we forcibly add all of the sort fields to the table field map, so you can sort on fields not selected.
         //           Just remove it?
         if ( unlikely ( ! didMatch ) )
         {
@@ -5211,7 +5268,7 @@ static bool _eagledb_sort_rows(EagleTable **allTables, uint64_t_list allTableFas
     return true;
 }
 
-// TODO: Check here if the table doesn't exist?
+
 static ssize_t _eagledb_filter_determine_order_comparison( uint64_t_list allTableFastHashesList, EagleFilter_Comparison comparison )
 {
     EagleQueryComponent leftSide;
@@ -5772,7 +5829,7 @@ EagleSearchResult *eagledb_join_with_filters(EagleDB *eagleDB, sized_ptr_t table
         numMatchedRecords = 0;
         searchResult = NULL;
 
-        goto __cleanup_and_return; // TODO: MAke sure this is safe
+        goto __cleanup_and_return;
 //        return NULL;
     }
     get_time_ms( joinTimestamps[3] );
@@ -5817,7 +5874,7 @@ EagleSearchResult *eagledb_join_with_filters(EagleDB *eagleDB, sized_ptr_t table
 
         joinTable = allTables [ stageNum ];
 
-        thisTableMapItem = eagle_tablefield_map_get_all_for_table( selectFieldMap, tableAliasFastHashes[stageNum] ); // TODO: Limit tableFieldMap or create new for only ORDER/SORT/SELECT fields, we have already done WHERE.
+        thisTableMapItem = eagle_tablefield_map_get_all_for_table( selectFieldMap, tableAliasFastHashes[stageNum] );
 
         if ( thisTableMapItem.numFields == 0 )
             continue;
@@ -5893,7 +5950,7 @@ __cleanup_and_return:
 
 }
 
-// TODO: These should be pointers maybe? Evaluate and get back to me. Stop talking to yourself. No, you first.
+// Stop talking to yourself. No, you first.
 typedef struct
 {
     EagleQueryComponent_Constant *constant;
@@ -6022,7 +6079,6 @@ void   _handle_calculation_fills( EagleSearchResult *searchResult, EagleTableFie
 
             EagleSchema_Field_Type compiledExpressionFieldType;
 
-            // TODO: We need to get this type back to the client
             compiledExpressionFieldType = thisCompiledExpression->compiledAsType;
 
             void **fieldValues;
@@ -6058,7 +6114,6 @@ void   _handle_calculation_fills( EagleSearchResult *searchResult, EagleTableFie
                         PT_SIZED_PTR(HASHED_SIZED_PTR_AS_SIZED_PTR(hashedField.fieldName)),
                         PT_STATSTR(" . Skipping.\n"));
 
-                        // This should be an error TODO
                     continue;
                 }
 
@@ -6200,7 +6255,7 @@ void   _handle_calculation_fills( EagleSearchResult *searchResult, EagleTableFie
                     break;
             }
 
-            // Do we need the hash? Just copy the data for now. When we do aliases, we will need the hashes as well. TODO
+            // Do we need the hash? Just copy the data for now.
             sized_ptr_t dataSptr = sized_ptr_t_create( rawDataPtr , sizeof(uint64_t));
             memcpy( & matchedRecords[rowNum][thisCalculationInfo.fieldIdx], & dataSptr, sizeof(sized_ptr_t));
         }
@@ -6242,8 +6297,6 @@ EagleSearchResult *eagledb_search_with_filters(EagleDB *eagleDB, sized_ptr_t tab
 
     get_time_ms( mainTimestamps[0] );
 
-    // TODO: split by table
-
     size_t numSelectComponents;
     size_t totalSelectComponents;
 
@@ -6266,12 +6319,6 @@ EagleSearchResult *eagledb_search_with_filters(EagleDB *eagleDB, sized_ptr_t tab
     totalSelectComponents = numSelectComponents;
 
 
-    // TODO: Need to loop over all the joins, sorts, groupbys, and gather all the fields used.
-    //   Return as map or other grouping for tableName -> fieldName
-
-    // selectComponents needs to become or be derived from this mapping, so it is split by table
-
-
     uint64_t     allTableFastHashes[numTables];
     EagleTable * allTables[numTables];
 
@@ -6289,19 +6336,6 @@ EagleSearchResult *eagledb_search_with_filters(EagleDB *eagleDB, sized_ptr_t tab
         allTableFastHashes[i] = thisJoinUseTableFastHash;
 
         EagleTable *thisJoinTable;
-
-/*
-        if ( tableNameAliasesList )
-        {
-            uint64_t aliasedToTableFastHash;
-
-            aliasedToTableFastHash = indexed_fast_hash_list_find_idx( tableNameAliasesList, thisJoinUseTableFastHash );
-
-            if ( likely(aliasedToTableFastHash != INDEXED_FAST_HASH_LIST_NO_RESULT_SENTINAL ))
-                thisJoinUseTableFastHash =  aliasedToTableFastHash;
-
-        }
-*/
 
         thisJoinTable = eagledb_get_table_by_fasthash( eagleDB, thisJoinUseTableFastHash );
         if ( unlikely( thisJoinTable == NULL ) )
@@ -6540,8 +6574,6 @@ EagleSearchResult *eagledb_search_with_filters(EagleDB *eagleDB, sized_ptr_t tab
 
             thisGroupByComponent = & groupByComponents->components[i];
 
-//            eagle_query_component_field_convert_to_hashed( thisGroupByComponent ); // TODO: I think this is always hashed, now. Check
-
             uint64_t thisGroupByComponentFieldNameFastHash = thisGroupByComponent->asFieldHashed.fieldNameFastHash;
 
             bool didFind = false;
@@ -6620,17 +6652,6 @@ EagleSearchResult *eagledb_search_with_filters(EagleDB *eagleDB, sized_ptr_t tab
         else
             matchedRecords = NULL;
 
-/*
-        if ( numMatchedRecords == 0 )
-        {
-            // TODO: This if is repeated below.
-            *outNumRecords = 0;
-            eagle_tablefield_map_destroy( tableFieldMap );
-
-            return NULL;
-        }
-*/
-
     }
 
     else
@@ -6639,7 +6660,7 @@ EagleSearchResult *eagledb_search_with_filters(EagleDB *eagleDB, sized_ptr_t tab
         /////////////////  ONE TABLE  //////////////////
         ////////////////////////////////////////////////
 
-        // TODO: For single table, the client needs to forcibly collapse all tableName's to be the same, since we are more lax on the qualification rules, there.
+        // For single table, all table names have been collapsed to be the same
         EagleTableFieldMap_Item firstTableMapItem;
 
         firstTableMapItem = eagle_tablefield_map_get_all_for_table( selectFieldMap, tableAliasFastHashes[0] );
@@ -7186,12 +7207,6 @@ EagleSearchResult *eagledb_search_with_filters(EagleDB *eagleDB, sized_ptr_t tab
     }
 
 
-    /* Test that no records changed mid-flight, and remove them from the set if we need to. */
-    // TODO: Solve this, not this way. This way is too slow.
-    //
-    //
-    // TODO: Add last_modified timestamp to records. Update will set this on all records. End of select will discard all records modified after select start time.
-
     record_id_t_list_free(matchedRecordIds);
 
     eagle_tablefield_map_destroy( selectFieldMap );
@@ -7351,7 +7366,6 @@ size_t eagledb_update_table_with_filters(EagleDB *eagleDB, sized_ptr_t tableName
 
                 PRNCompiledExpression *compiledExpression;
 
-                // TODO: The UPDATE path needs to be updated to handle multiple types, and then cast the returned value to the field type of that field, unless bytes then just do whatever, be a cool guy.
                 EagleSchema_Field_Type minimumCompiledType;
 
                 // Default to signed
@@ -7435,8 +7449,6 @@ size_t eagledb_update_table_with_filters(EagleDB *eagleDB, sized_ptr_t tableName
     }
 
     RECORD_ID_LIST_SIZE(matchedRecordIds) = numMatchedRecordIds;
-
-    // TODO: Call the new update function.
 
     EagleTable_UpdateInfo updateInfo = {
             .allLeftFieldNameFastHashes        = updateFieldNameFastHashes,
@@ -7617,7 +7629,7 @@ bool eagledb_schema_get_field_types(EagleDB *eagleDB, EagleQueryComponent_List q
                 break;
 
             case EAGLE_QUERY_COMPONENT_TYPE_CALCULATION:
-                // TODO: Calculations could have different types. For now, just assume all is signed int. Address when we add FLOAT
+                // Calculation type can change, for default just assume it is a signed integer. This isn't used anymore.
                 outFieldTypes[i] = EAGLE_SCHEMA_FIELD_TYPE_INTEGER_SIGNED;
                 continue;
                 break;
