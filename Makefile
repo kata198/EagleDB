@@ -68,7 +68,7 @@ CFLAGS?=
 LDFLAGS?=
 
 #CFLAGS+=-O0 -ggdb3 -DALLOC_SLOW=1 -fsanitize=undefined,bounds,memory -march=x86-64-v3
-CFLAGS+=-O0 -ggdb3 -DALLOC_SLOW=1 -fsanitize=undefined,bounds,address -march=x86-64-v3
+#CFLAGS+=-O0 -ggdb3 -DALLOC_SLOW=1 -fsanitize=undefined,bounds,address -march=x86-64-v3
 #CFLAGS+=-O0 -ggdb3 -DALLOC_SLOW=1 -fsanitize=undefined,bounds,address -march=x86-64-v3 -ffunction-sections -Wl,--gc-sections -Wl,--print-gc-sections
 #CFLAGS+=-O0 -ggdb3 -mavx2
 #CFLAGS+=-O1 -mavx2
@@ -80,7 +80,7 @@ CFLAGS+=-O0 -ggdb3 -DALLOC_SLOW=1 -fsanitize=undefined,bounds,address -march=x86
 
 # Minimum good support is x86-64-v3
 #CFLAGS+=-O3 -s -march=x86-64-v3
-#CFLAGS+=-O3 -s -march=native
+CFLAGS+=-O3 -s -march=native
 
 
 #CFLAGS+=-O3 -ggdb3 -march=native -ffunction-sections -Wl,--gc-sections
