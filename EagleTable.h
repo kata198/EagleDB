@@ -185,10 +185,9 @@ typedef struct
 
 typedef struct
 {
-    size_t recordIdsSize;
     record_id_t *recordIds;
-
     record_id_t *recordIdsNextFree;
+    size_t recordIdsSize;
 
 } EagleTable_RecordsInfo;
 

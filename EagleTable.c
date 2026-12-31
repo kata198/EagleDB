@@ -709,14 +709,39 @@ EagleTable_RecordsInfo *eagletable_recordsinfo_create(size_t recordIdsSize)
     return recordsInfo;
 }
 
+EagleTable_RecordsInfo *eagletable_recordsinfo_create_container(record_id_t *recordIds, record_id_t *recordIdsNextFree, size_t recordIdsSize)
+{
+    EagleTable_RecordsInfo *recordsInfo;
+
+    recordsInfo = je_malloc( sizeof(EagleTable_RecordsInfo) );
+
+    *recordsInfo = ( EagleTable_RecordsInfo ) { .recordIds=recordIds, .recordIdsSize=recordIdsSize, .recordIdsNextFree=recordIdsNextFree };
+
+    return recordsInfo;
+}
+
+
 void eagletable_recordsinfo_destroy(EagleTable_RecordsInfo *recordsInfo)
 {
     je_free(recordsInfo->recordIds);
     je_free(recordsInfo);
 }
 
-static void eagletable_recordsinfo_grow_if_needed(EagleTable *table, EagleTable_RecordsInfo *recordsInfo)
+
+void eagletable_recordsinfo_destroy_container_from_ptr(void *recordsInfoPtr)
 {
+    // Don't free the members. used in swap
+    je_free(recordsInfoPtr);
+}
+
+
+static void eagletable_recordsinfo_grow_if_needed(EagleTable *table)
+{
+
+    EagleTable_RecordsInfo *recordsInfo;
+
+    recordsInfo = table->recordsInfo;
+
     // This is locked under the table idMutex lock, by parent function
     size_t slotsRan = recordsInfo->recordIdsNextFree - recordsInfo->recordIds;
     size_t oldRecordIdsSize = recordsInfo->recordIdsSize;
@@ -749,12 +774,15 @@ static void eagletable_recordsinfo_grow_if_needed(EagleTable *table, EagleTable_
 
 
 
-    eagle_delayedfree( table->delayedFreeQueue, oldRecordIds, je_free, 10);
+    eagle_delayedfree( table->delayedFreeQueue, oldRecordIds, je_free, 15);
 
-    // TODO: Just create a new recordsInfo and swap that, so it's atomic
-    recordsInfo->recordIds = newRecordIds;
-    recordsInfo->recordIdsNextFree = newRecordIdsNextFree;
-    recordsInfo->recordIdsSize = newRecordIdsSize;
+    EagleTable_RecordsInfo *newRecordsInfo;
+
+    newRecordsInfo = eagletable_recordsinfo_create_container( newRecordIds, newRecordIdsNextFree, newRecordIdsSize );
+
+    table->recordsInfo = newRecordsInfo;
+
+    eagle_delayedfree( table->delayedFreeQueue, recordsInfo, eagletable_recordsinfo_destroy_container_from_ptr, 15 );
 
 }
 
@@ -762,6 +790,7 @@ void eagletable_records_map_expand_if_needed(EagleTable *table, size_t expectedA
 {
     EagleTable_RecordsInfo *recordsInfo;
 
+    // This is fine to access, if it changes, whatever. We are only using it for a size estimate
     recordsInfo = table->recordsInfo;
 
     // TODO: Do a better sizing, maybe HashMap can store its actual size
@@ -1189,9 +1218,14 @@ record_id_t_list eagletable_get_all_record_ids(EagleTable *table)
     uint64_t *srcPtr;
     size_t srcMaxNumRecordIds;
 
-    // TODO: Make an actual numRecordIds
-    srcMaxNumRecordIds = table->recordsInfo->recordIdsNextFree - table->recordsInfo->recordIds;
-    srcPtr = table->recordsInfo->recordIds;
+    // TODO: Make an actual numRecordIds ? We currently estimate, which includes all recently deleted. Maybe this is a better number anyway, as it covers expected churn.
+    EagleTable_RecordsInfo recordsInfoLcl;
+
+    // Copy from current instance
+    recordsInfoLcl = * (table->recordsInfo);
+
+    srcMaxNumRecordIds = recordsInfoLcl.recordIdsNextFree - recordsInfoLcl.recordIds;
+    srcPtr = recordsInfoLcl.recordIds;
 
     if ( unlikely( srcMaxNumRecordIds == 0 ) )
     {
@@ -2059,7 +2093,7 @@ EagleTableRecord eagletable_record_load(EagleDumpItem *dumpItem)
 
 //        printf("\tloaded field naem size: %lu\n", fieldValueSize);
 
-        HASHED_SIZED_PTR_LIST_ITEM_PTR(loadedFields, i) = je_malloc(fieldValueSizeAligned); // +1 for null byte? TODO: Do this everywhere so can safely printf results?
+        HASHED_SIZED_PTR_LIST_ITEM_PTR(loadedFields, i) = je_malloc(fieldValueSizeAligned); // Allocate aligned size so we can always use aligned instructions or  AVX in comparisons
 
         memcpy(HASHED_SIZED_PTR_LIST_ITEM_PTR(loadedFields, i), dumpBytesPtr, fieldValueSizeAligned);
         dumpBytesPtr += fieldValueSizeAligned;
@@ -2079,8 +2113,6 @@ EagleTableRecord eagletable_record_load(EagleDumpItem *dumpItem)
 // insert_record will ALWAYS generate a new internal ID.
 uint64_t eagletable_insert_record(EagleTable *table, EagleTableRecord *record)
 {
-    // TODO: Lock this or ensure locked from parent function
-
     EagleTable_RecordsInfo *recordsInfo;
 
     pthread_mutex_lock( & table->locks.idMutex);
@@ -2092,7 +2124,7 @@ uint64_t eagletable_insert_record(EagleTable *table, EagleTableRecord *record)
 
     recordsInfo->recordIdsNextFree += 1;
 
-    eagletable_recordsinfo_grow_if_needed(table, table->recordsInfo);
+    eagletable_recordsinfo_grow_if_needed(table);
 
     pthread_mutex_unlock( & table->locks.idMutex);
 
@@ -2996,6 +3028,7 @@ EagleSearchResult *eagletable_load_fielddata_by_record_ids_strip_nulls(EagleTabl
 
 }
 
+// TODO: unused optimized function to get aggregates directly instead of row data intermediary. fix function
 EagleSearchResult *eagletable_load_aggregates_by_record_ids(EagleTable *table, const record_id_t_list recordIds, uint64_t_list fastHashFieldNames, EagleQueryComponent_Field_AggregateType *aggregateTypes, size_t numRealSelectComponents, size_t *fillTheseFieldIdxs, EagleSearchResult *searchResult, size_t *outNumRecordsFetched)
 {
 
@@ -3627,6 +3660,7 @@ static _GroupRowData * _eagletable_update_or_create_grouprowdata_by_fields( Upda
 }
 
 
+// TODO: unused optimized function to get aggregates directly instead of row data intermediary. fix function
 EagleSearchResult *eagletable_load_aggregates_and_groups_by_record_ids(EagleTable *table, const record_id_t_list recordIds, uint64_t_list fastHashFieldNames, EagleQueryComponent_Field_AggregateType *aggregateTypes, size_t *fillTheseFieldIdxs, EagleQueryComponent_List groupByComponents, uint64_t *componentAliases, EagleSearchResult *searchResult, size_t *outNumRecordsFetched)
 {
 
@@ -3814,6 +3848,7 @@ EagleSearchResult *eagletable_load_aggregates_and_groups_by_record_ids(EagleTabl
 
 }
 
+// Backfill field data
 EagleSearchResult *eagletable_backfill_fielddata_by_record_id(EagleTable *table, record_id_t recordId, size_t *fillTheseResultRows, size_t numRowsToFill, uint64_t_list fastHashFieldNames, size_t *fillTheseFieldIdxs, EagleSearchResult *searchResult)
 {
 
@@ -3952,8 +3987,6 @@ static hashed_sized_ptr_t _eagletable_fields_create_new_field_with_hashes( uint6
 
     return newField;
 }
-
-// MARK: Update refactor
 
 
 // TODO: FILL IN "outFieldPtrsToFree" AS A LIST OF FIELDS WHICH HAVE BECOME UNLINKED! WE WILL DELAYED FREE THESE
@@ -6031,14 +6064,10 @@ size_t eagletable_delete_records_by_ids(EagleTable *table, record_id_t_list reco
 
     // Remove the record ids from the global list of ids
 
-    // TODO: WE NEED TO REFACTOR THIS FOR THREAD SAFETY
-    //          It could be expanded while we are deleting, and our deletes get lost.
-    //       Also, we should have a trigger condition to rebuild the records info from here
+    EagleTable_RecordsInfo recordsInfoLcl = *(table->recordsInfo);
 
-    EagleTable_RecordsInfo *recordsInfo = table->recordsInfo;
-
-    record_id_t *curAllIdsPtr = recordsInfo->recordIds;
-    record_id_t *endAllIdsPtr = recordsInfo->recordIdsNextFree;
+    record_id_t *curAllIdsPtr = recordsInfoLcl.recordIds;
+    record_id_t *endAllIdsPtr = recordsInfoLcl.recordIdsNextFree;
 
     // Iterate over all members and zero our record id in the list for each deleted record
     while ( curAllIdsPtr < endAllIdsPtr )
@@ -6074,7 +6103,7 @@ size_t eagletable_delete_records_by_ids(EagleTable *table, record_id_t_list reco
 
         hashed_sized_ptr_t *oldIndexedFields;
 
-        oldIndexedFields = eagletable_record_find_indexed_fields( oldRecord, indexFieldNameHashes, numIndexes );
+        oldIndexedFields = eagletable_record_find_indexed_fields( oldRecord, indexFieldNameHashes, numIndexes ); // Uninitilized use here is a LIE, it's guarded by numIndexes
 
         allRecordIndexedFields[ thisRecordIdx ] = oldIndexedFields;
 
@@ -6270,8 +6299,6 @@ size_t eagletable_delete_records_by_ids(EagleTable *table, record_id_t_list reco
                 je_free( numItemsPerChain );
             }
 
-
-            // TODO: Free old items, free all this data we are using?
        }
     }
 
