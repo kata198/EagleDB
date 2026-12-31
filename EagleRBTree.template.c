@@ -2835,8 +2835,10 @@ record_id_t * TN(eagle_rbtree_find_record_ids_value_in)(TN(EagleRBTree) *tree, n
     if ( unlikely(numRecordsFound == 0 ) )
     {
         je_free(recordIds);
-        recordIds = NULL;
+        return NULL;
     }
+
+    recordIds = je_realloc(recordIds, sizeof(record_id_t) * numRecordsFound);
 
     return recordIds;
 }
@@ -2861,7 +2863,7 @@ record_id_t * TN(eagle_rbtree_find_record_ids_value_in_with_associations)(TN(Eag
     record_id_t *recordIds;
     size_t numFoundRecordIds = 0;
 
-    size_t    maxRecordIds = numValues * 4;
+    size_t    maxRecordIds = numValues * 2;
 
     size_t *numMatchesPerValue;
 
@@ -2974,6 +2976,8 @@ record_id_t * TN(eagle_rbtree_find_record_ids_value_in_with_associations)(TN(Eag
     }
     else
     {
+        recordIds = je_realloc(recordIds, sizeof(record_id_t) * numFoundRecordIds );
+
         // Now that we are done reallocing, set our pointers
         for ( size_t valueIdx = 0; valueIdx < numValues; valueIdx++ )
         {
@@ -2988,7 +2992,6 @@ record_id_t * TN(eagle_rbtree_find_record_ids_value_in_with_associations)(TN(Eag
                 valuesRefPtrs[ valueIdx ] = & recordIds[ matchedValueIdx ];
             }
         }
-
 
         *outAssociationInfo = record_ids_association_info_create( recordIds, numFoundRecordIds, numValues, valuesRefPtrs, numMatchesPerValue );
     }

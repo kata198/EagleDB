@@ -1034,12 +1034,15 @@ HashItem** chainmap_remove_by_many_hashes_and_uint64_values(ChainMap *hashMap, s
 
     pthread_mutex_unlock( hashMap->mutex);
 
-    if ( numFoundChains == 0 )
+    if ( unlikely(numFoundChains == 0 ))
     {
         je_free(itemsPerChain);
         je_free(foundChains);
         return NULL;
     }
+
+    foundChains = je_realloc(foundChains, sizeof(HashItem *) * numFoundChains );
+
 
     return foundChains;
 
@@ -1442,10 +1445,12 @@ HashItem **chainmap_get_all_items(ChainMap *hashMap, size_t *outNumItems)
         }
     }
 
+/*
     if ( numItems != maxItems )
     {
         fprintf(stderr, "Size mismatch on chainmap_get_all_items! Expected %lu but only found %lu !\n", maxItems, numItems );
     }
+*/
 
     return ret;
 }
@@ -1528,10 +1533,11 @@ void *chainmap_get_all_derefed_values(ChainMap *hashMap, size_t *outNumItems)
         }
     }
 
-    if ( numItems != maxItems )
+/*    if ( numItems != maxItems )
     {
         fprintf(stderr, "Size mismatch on chainmap_get_all_derefed_values! Expected %lu but only found %lu !\n", maxItems, numItems );
     }
+*/
 
     return ret;
 }
@@ -1917,18 +1923,15 @@ void **chainmap_splitbuckets_find_derefed_values_by_keyhashes(ChainMap *hashMap,
 
     }
 
+    *outNumFoundValues = numFoundValues;
 
     if ( unlikely( numFoundValues == 0 ) )
     {
         je_free(foundValues);
-        foundValues = NULL;
-    }
-    else
-    {
-        foundValues = je_realloc(foundValues, numFoundValues * sizeof(void*));
+        return NULL;
     }
 
-    *outNumFoundValues = numFoundValues;
+    foundValues = je_realloc(foundValues, numFoundValues * sizeof(void*));
 
     return foundValues;
 }

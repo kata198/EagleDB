@@ -1540,6 +1540,8 @@ static record_id_t *_eagledb_filter_table_record_ids_comparison_in_association_i
                 return NULL;
             }
 
+            associatedRecordIds = je_realloc(associatedRecordIds, numAssociatedRecordIds * sizeof(record_id_t));
+
             theseMatchedIds = eagleset_make_unique( associatedRecordIds, numAssociatedRecordIds, &numTheseMatchedIds );
 
             if ( calculatedHashes )

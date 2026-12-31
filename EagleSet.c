@@ -565,6 +565,7 @@ uint64_t *eagleset_make_unique(const uint64_t *numberList, size_t numNumbers, si
         return NULL;
     }
 
+    results = je_realloc(results, numResults * sizeof(uint64_t));
 
     return results;
 }
