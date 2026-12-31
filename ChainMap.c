@@ -92,8 +92,6 @@ ChainMap *chainmap_create(size_t numBuckets)
 
     numBuckets = tmpPow2;
 
-    // TODO: Figure out what's going on with this, are we doing it right as far as first insert?
-
     // Allocate buckets and bucketTails into one block
     ret = je_malloc(sizeof(ChainMap) + sizeof(ChainMap_ChainStart *) * (numBuckets));
 
@@ -281,12 +279,10 @@ ChainMap *chainmap_load(EagleDumpItem *dumpItem, size_t numBuckets)
 }
 
 #if 0 // unused
-// TODO: Need a way to do this safely. Probably have a newPtr on the ChainMap object that is used after mutex on writes
 ChainMap *chainmap_copy_and_expand_buckets(ChainMap *oldChainMap, size_t newNumBuckets)
 {
     return oldChainMap;
 #if 0
-    // TODO: Needs locked
     size_t oldNumBuckets = oldChainMap->numBuckets;
 
     HashItem **oldBuckets = oldChainMap->buckets;
@@ -825,8 +821,6 @@ HashItem** chainmap_remove_by_many_hashes_and_uint64_values(ChainMap *hashMap, s
 {
     ChainMap_ChainStart *headBucket;
 
-    // TODO: Lock this
-
     *outNumFoundChains = 0;
 
     pthread_mutex_lock( hashMap->mutex );
@@ -860,11 +854,7 @@ HashItem** chainmap_remove_by_many_hashes_and_uint64_values(ChainMap *hashMap, s
 
     //printf("Chaining %lu record id deletes across %lu unique former values\n", U64_LIST_SIZE(uint64Values), numKeyHashes);
 
-    // Just sort here for now TODO: Move this?
     qsort( U64_LIST_ALL( uint64Values ), U64_LIST_SIZE(uint64Values), sizeof(uint64_t), cmp_uint64_t );
-
-    // TODO: collecct buckets removed and return
-
 
     ChainMap_ChainStart *prevChainStart = NULL;
     ChainMap_ChainStart *curChainStart = NULL;
@@ -973,7 +963,6 @@ HashItem** chainmap_remove_by_many_hashes_and_uint64_values(ChainMap *hashMap, s
                     lastValidPrevChainStart->next = curChainStart->next;
 
                     prevChainStart = lastValidPrevChainStart;
-
 
                     // TODO: USE DELAYED FREE QUEUE FOR ALL DELETES, KEEP THE CHAIN INTACT SO SELECTS JUST CONTINUE TO WALK DELETED CHAIN AND RETURN TO NORMAL CHAIN OR END
                     je_free(curChainStart);
