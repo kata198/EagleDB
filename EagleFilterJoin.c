@@ -527,7 +527,6 @@ EagleFilterJoin_ProcessData eagle_filter_join_process_data_create(EagleDB *eagle
     curExtraStackPtr = extraStack;
 
     ret.prevRecordIdsByTable = NULL;
-    ret.prevMatchedJoinOnIdsByTable = je_calloc( numTables, sizeof(record_id_t_list) );;
 
     ret.stageFilters = stageFilters;
 
@@ -642,14 +641,12 @@ void eagle_filter_join_process_data_destroy(EagleFilterJoin_ProcessData *joinPro
     EagleSearchResult ** prevStageTableData;
     EagleSearchResult ** prevJoinOnTableData;
     record_id_t_list    *prevRecordIdsByTable;
-    record_id_t_list    *prevMatchedJoinOnIdsByTable;
 
     // TODO: Free the record ids as well?
 
     prevStageTableData = joinProcessData->prevStageTableData;
     prevJoinOnTableData = joinProcessData->prevJoinOnTableData;
     prevRecordIdsByTable = joinProcessData->prevRecordIdsByTable;
-    prevMatchedJoinOnIdsByTable = joinProcessData->prevMatchedJoinOnIdsByTable;
 
     bool hasPrevStageTableData = !!( prevStageTableData );
     bool hasPrevJoinOnTableData = !!( prevJoinOnTableData );
@@ -669,14 +666,9 @@ void eagle_filter_join_process_data_destroy(EagleFilterJoin_ProcessData *joinPro
         if ( hasPrevRecordIdsByTable )   // TODO: Currently in conflict with the join on ids which are freed with the association.. need to fix for early fail path to free
             record_id_t_list_free( prevRecordIdsByTable[i] );
 
-//        if ( i > 0)
-//            record_id_t_list_free( prevMatchedJoinOnIdsByTable[i] );
-
-
     }
 
     je_free(prevRecordIdsByTable);
-    je_free( prevMatchedJoinOnIdsByTable);
 
 }
 
@@ -3354,7 +3346,6 @@ bool eagle_filter_join_process_stage_get_ids( EagleFilterJoin_ProcessData *joinP
     EagleTableFieldMap **filterTableFieldMapsWhere;
     EagleTableFieldMap **filterTableFieldMapsJoinOn;
     record_id_t_list    *prevRecordIdsByTable;
-    record_id_t_list    *prevMatchedJoinOnIdsByTable;
     EagleSearchResult   **prevStageTableData;
     EagleSearchResult   **prevJoinOnTableData;
     uint32_t             *numWhereFilterFieldsByStage;
@@ -3377,7 +3368,6 @@ bool eagle_filter_join_process_stage_get_ids( EagleFilterJoin_ProcessData *joinP
     filterTableFieldMapsWhere = lclProcessData.filterTableFieldMapsWhere;
     filterTableFieldMapsJoinOn = lclProcessData.filterTableFieldMapsJoinOn;
     prevRecordIdsByTable = lclProcessData.prevRecordIdsByTable;
-    prevMatchedJoinOnIdsByTable = lclProcessData.prevMatchedJoinOnIdsByTable;
     prevStageTableData   = lclProcessData.prevStageTableData;
     prevJoinOnTableData = lclProcessData.prevJoinOnTableData;
     tertiaryJoinOnRequiredIdsByStage = lclProcessData.tertiaryJoinOnRequiredIdsByStage;
@@ -3403,7 +3393,6 @@ bool eagle_filter_join_process_stage_get_ids( EagleFilterJoin_ProcessData *joinP
     #endif
 
     record_id_t_list *recordIdsByTable;
-    record_id_t_list *joinOnIdsByTable;
 
     uint32_t totalNumTables;
 
@@ -3413,9 +3402,6 @@ bool eagle_filter_join_process_stage_get_ids( EagleFilterJoin_ProcessData *joinP
     recordIdsByTable = je_calloc( totalNumTables, sizeof(record_id_t_list) );
 
     record_id_t_list origRecordIdsByTable[ totalNumTables ];
-
-
-    joinOnIdsByTable = prevMatchedJoinOnIdsByTable;
 
 
     // TODO: Can we have the old NULL path available for when we don't need fetch all ids first?
@@ -3817,10 +3803,6 @@ __empty_result:
             if ( ! RECORD_ID_LIST_IS_NULL ( recordIdsByTable [ tableNum ] ) )
             {
                 je_free( RECORD_ID_LIST_ALL( recordIdsByTable [ tableNum ] ) );
-                if ( ! RECORD_ID_LIST_ALL( joinOnIdsByTable [ tableNum ] ) )
-                {
-                    je_free( RECORD_ID_LIST_ALL( joinOnIdsByTable [ tableNum] ) );
-                }
             }
             else
             {
@@ -3856,7 +3838,6 @@ __empty_result:
     }
 
     joinProcessData->prevRecordIdsByTable = recordIdsByTable;
-//    joinProcessData->prevMatchedJoinOnIdsByTable = joinOnIdsByTable;
 
     return true;
 
@@ -4354,14 +4335,12 @@ static record_id_t ** eagle_filter_join_gather_rows ( EagleFilterJoin_ProcessDat
 )
 {
     record_id_t_list    *prevRecordIdsByTable;
-    record_id_t_list    *prevMatchedJoinOnIdsByTable;
     uint32_t numTables;
     uint32_t *foreignTableIdxsByStage;
 
 
 
     prevRecordIdsByTable = joinProcessData->prevRecordIdsByTable;
-    prevMatchedJoinOnIdsByTable = joinProcessData->prevMatchedJoinOnIdsByTable;
     numTables = joinProcessData->numTables;
 
     foreignTableIdxsByStage = joinProcessData->foreignTableIdxsByStage;
@@ -4490,7 +4469,6 @@ record_id_t ** eagle_filter_join_process_stage_build_id_association_trees( Eagle
     EagleTableFieldMap **filterTableFieldMapsWhere;
     EagleTableFieldMap **filterTableFieldMapsJoinOn;
     record_id_t_list    *prevRecordIdsByTable;
-    record_id_t_list    *prevMatchedJoinOnIdsByTable;
     EagleSearchResult   **prevStageTableData;
     EagleSearchResult   **prevJoinOnTableData;
     uint32_t *foreignTableIdxsByStage;
@@ -4512,7 +4490,6 @@ record_id_t ** eagle_filter_join_process_stage_build_id_association_trees( Eagle
     filterTableFieldMapsWhere = lclProcessData.filterTableFieldMapsWhere;
     filterTableFieldMapsJoinOn = lclProcessData.filterTableFieldMapsJoinOn;
     prevRecordIdsByTable = lclProcessData.prevRecordIdsByTable;
-    prevMatchedJoinOnIdsByTable = lclProcessData.prevMatchedJoinOnIdsByTable;
     prevStageTableData   = lclProcessData.prevStageTableData;
     prevJoinOnTableData  = lclProcessData.prevJoinOnTableData;
     tertiaryJoinOnRequiredIdsByStage = lclProcessData.tertiaryJoinOnRequiredIdsByStage;
@@ -4937,10 +4914,6 @@ record_id_t ** eagle_filter_join_process_stage_build_id_association_trees( Eagle
 
 
 
-        //prevMatchedJoinOnIdsByTable[ thisStageNum ] = record_id_t_list_create( associatedIds, numAssociatedIds );
-
-
-
     }
 
 
@@ -4994,7 +4967,6 @@ record_id_t ** eagle_filter_join_process_stage_build_id_association_trees( Eagle
 
     }
 
-    prevMatchedJoinOnIdsByTable[0] = prevRecordIdsByTable[0];
 */
     // We now have associations for each stage the join field which yields the id
 

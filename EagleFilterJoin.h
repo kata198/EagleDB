@@ -70,7 +70,15 @@ typedef struct
     EagleDB *eagleDB;
     EagleTable **tables;
     uint64_t   *allTableFastHashes;
+
+    record_id_t_list *prevRecordIdsByTable;
+    EagleSearchResult **prevStageTableData;
+    EagleSearchResult **prevJoinOnTableData;
+
     uint64_t   *tableAliasFastHashes;
+    uint32_t     *foreignTableIdxsByStage;
+
+    uint32_t     numTables;
 
     EagleFilter **stageFilters;
     EagleFilter **joinOnFilters;
@@ -80,16 +88,6 @@ typedef struct
     EagleTableFieldMap **filterTableFieldMapsJoinOn;
     uint32_t           *numWhereFilterFieldsByStage;
     uint32_t           **numJoinOnFilterFieldsByStage;
-
-    record_id_t_list *prevRecordIdsByTable;
-    record_id_t_list *prevMatchedJoinOnIdsByTable;
-    EagleSearchResult **prevStageTableData;
-    EagleSearchResult **prevJoinOnTableData;
-
-
-    uint32_t     *foreignTableIdxsByStage;
-
-    uint32_t     numTables;
 
     EagleFilter_Comparison **joinOnAssociativeComparisons;
     EagleQueryComponent_Field_Hashed *foreignAssociativeFieldsByStage;
