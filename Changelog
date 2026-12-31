@@ -7,6 +7,9 @@ Release 2.1.0 - The Morning After
 any query in EagleSQL, whereas sqlite3 requires a LIMIT.
 * Fix all memory leaks that shipped with release: full webstore run now
 completes with no footprint growth.
+* Memory tweaks and otherwise
+* 3.4% performance improvement so far against 2.0.0 on total webstore, and 20%
+improvement in total test suite runtime
 
 
 Dec 30 2026
