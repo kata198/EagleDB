@@ -131,6 +131,11 @@ SPDX-License-Identifier: GPL-2.0-only
 #endif
 
 
+#ifdef OUTPUT_SQL
+static FILE *outputSqlFile = NULL;
+#endif
+
+
 #define PRECALC_FAST_HASH_CONST_USERS 4767205828091196211ULL
 #define PRECALC_FAST_HASH_CONST_AGE 16651413216827089244ULL
 #define PRECALC_FAST_HASH_CONST_NAME 14176396743819860870ULL
@@ -200,9 +205,14 @@ EagleQueryComponent_Constant * mkFieldValues(char *name, int idx)
 
 #ifdef OUTPUT_SQL
 
-    FILE *f = fopen("output.sql", "a");
-    fprintf(f, "INSERT INTO Users(name, age, birthday, id_job) VALUES ('%s', %lu, '%s', %lu);\n", name, tmpAge, tmpBirthday, idJob);
-    fclose(f);
+    static uint64_t nextId = 1; // Just generate these alongside, too much to fetch the generated value
+
+    fprintf(outputSqlFile, "INSERT INTO Users(id, name, age, birthday, id_job) VALUES (%lu, '%s', %lu, '%s', %lu);\n", nextId, name, tmpAge, tmpBirthday, idJob);
+
+//    fflush(outputSqlFile);
+
+    nextId += 1;
+
 #endif
 
 //    static const char *fieldNames[] = { "name", "age", "birthday" };
@@ -533,17 +543,18 @@ int main(int argc, char* argv[])
 
 #ifdef OUTPUT_SQL
 
-    FILE *f = fopen("output.sql", "w");
+    outputSqlFile = fopen("output.sql", "w");
 
     #ifdef OUTPUT_SQLITE3_PRAGMA
-      fprintf(f, "PRAGMA journal_mode = WAL;\nPRAGMA synchronous = OFF;\nPRAGMA cache_size = -65536;\nPRAGMA temp_store = MEMORY;\nPRAGMA locking_mode = EXCLUSIVE;\nPRAGMA mmap_size = 30000000000;\n\n");
+      fprintf(outputSqlFile, "PRAGMA journal_mode = WAL;\nPRAGMA synchronous = OFF;\nPRAGMA cache_size = -65536;\nPRAGMA temp_store = MEMORY;\nPRAGMA locking_mode = EXCLUSIVE;\nPRAGMA mmap_size = 30000000000;\n\n");
     #endif
 
 
-    fprintf(f, "DROP TABLE Users;\n CREATE TABLE Users(name varchar(255), age integer, birthday varchar(32), id_job integer);\nCREATE INDEX idx_name ON Users(name);\nCREATE INDEX idx_age ON Users(age);\nCREATE INDEX id_job ON Users(id_job);\n\n");
+    fprintf(outputSqlFile, "DROP TABLE Users;\n CREATE TABLE Users(id integer, name varchar(255), age integer, birthday varchar(32), id_job integer);\nCREATE INDEX idx_id ON Users(id); CREATE INDEX idx_name ON Users(name);\nCREATE INDEX idx_age ON Users(age);\nCREATE INDEX id_job ON Users(id_job);\n\n");
 
-    fclose(f);
+    fflush(outputSqlFile);
 #endif
+
     #ifdef LOAD_DONT_GENERATE
       FILE *dbLoadFile = fopen("load_eagledb.db", "rb");
       if ( ! dbLoadFile )
@@ -717,6 +728,10 @@ int main(int argc, char* argv[])
     printf("Done inserting... %u records %lu\n\n", NUM_INSERTS, time(NULL));
 
     printf("\n\n\n\n");
+
+    #ifdef OUTPUT_SQL
+      fclose(outputSqlFile);
+    #endif
 
     //exit(0);
 

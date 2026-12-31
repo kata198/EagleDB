@@ -39,5 +39,6 @@ loaded_eagledb.db
 tests/test_databases/*.gz
 tests/test_databases/*.db
 processed_p*sql*
+*_output
 output_*
 sorted_output*
