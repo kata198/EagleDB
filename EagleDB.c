@@ -7089,7 +7089,7 @@ EagleSearchResult *eagledb_search_with_filters(EagleDB *eagleDB, sized_ptr_t tab
 
             if ( unlikely( ! aggregateResult ) )
             {
-                goto _out_err_after_result;
+                goto _output_empty_cleanup_after_result;
             }
 
             numMatchedRecords = 1;
@@ -7158,7 +7158,7 @@ EagleSearchResult *eagledb_search_with_filters(EagleDB *eagleDB, sized_ptr_t tab
                 if ( ! foundGroupByMatch )
                 {
                     pt_print_client_error("BAD: Failed to find group by item in select fields.\n");
-                    goto _out_err_after_result;
+                    goto _output_empty_cleanup_after_result;
                 }
 
                 U64_LIST_ITEM( groupByIdxs, curIdxGroupByIdxs ) = thisGroupByIdx;
@@ -7209,10 +7209,7 @@ EagleSearchResult *eagledb_search_with_filters(EagleDB *eagleDB, sized_ptr_t tab
 
         if ( sortSuccess == false )
         {
-            eagle_search_result_free( searchResult );
-            eagle_tablefield_map_destroy( selectFieldMap );
-            eagle_tablefield_map_destroy( filterFieldMap );
-            return NULL;
+            goto _output_empty_cleanup_after_result;
         }
 
         if ( offsetResultsBy > 0 )
@@ -7221,10 +7218,7 @@ EagleSearchResult *eagledb_search_with_filters(EagleDB *eagleDB, sized_ptr_t tab
             if ( unlikely(numMatchedRecords <= offsetResultsBy ) )
             {
                 // No results past offset
-                eagle_search_result_free( searchResult );
-                eagle_tablefield_map_destroy( selectFieldMap );
-                eagle_tablefield_map_destroy( filterFieldMap );
-                return NULL;
+                goto _output_empty_cleanup_after_result;
             }
 
             numMatchedRecords -= offsetResultsBy;
@@ -7244,10 +7238,7 @@ EagleSearchResult *eagledb_search_with_filters(EagleDB *eagleDB, sized_ptr_t tab
             if ( unlikely(numMatchedRecords <= offsetResultsBy ) )
             {
                 // No results past offset
-                eagle_search_result_free( searchResult );
-                eagle_tablefield_map_destroy( selectFieldMap );
-                eagle_tablefield_map_destroy( filterFieldMap );
-                return NULL;
+                goto _output_empty_cleanup_after_result;
             }
             numMatchedRecords -= offsetResultsBy;
             searchResult->numRows = numMatchedRecords;
@@ -7270,10 +7261,7 @@ EagleSearchResult *eagledb_search_with_filters(EagleDB *eagleDB, sized_ptr_t tab
         if ( unlikely(numMatchedRecords <= offsetResultsBy ) )
         {
             // No results past offset
-            eagle_search_result_free( searchResult );
-            eagle_tablefield_map_destroy( selectFieldMap );
-            eagle_tablefield_map_destroy( filterFieldMap );
-            return NULL;
+            goto _output_empty_cleanup_after_result;
         }
 
         numMatchedRecords -= offsetResultsBy;
@@ -7317,7 +7305,9 @@ EagleSearchResult *eagledb_search_with_filters(EagleDB *eagleDB, sized_ptr_t tab
     memcpy( outFieldTypes, selectComponentFieldTypes, numSelectComponents * sizeof( EagleSchema_Field_Type) );
     return searchResult;
 
-_out_err_after_result:
+_output_empty_cleanup_after_result:
+
+    record_id_t_list_free(matchedRecordIds);
 
     eagle_search_result_free(searchResult);
     eagle_tablefield_map_destroy( selectFieldMap );
