@@ -21,6 +21,11 @@ databases. Wow.
 	unzipped fresh from the checked-in .gz versions
 
 
+Current performance improvement over measures 2.0.0 - 3.5% on total webstore
+run indexed, 14% improvement on total webstore noindexes, 26% improvement on
+total test suite
+
+
 Dec 30 2026
 Release 2.0.0 - First Public Release!
 -------------------------------------

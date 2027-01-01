@@ -43,3 +43,4 @@ eagle*_output*
 psql*output*
 sqlite*output*
 sorted_*
+*.db
