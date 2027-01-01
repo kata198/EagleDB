@@ -162,6 +162,7 @@ PRNCompiledExpression * prn_compile_expression( sized_ptr_t expression, range_sp
     else
     {
         nextVariableSpanStart = -1; // Or it will be MAX
+        nextVariableSpanEnd   = UINT32_MAX;
     }
 
     char *expressionStr;
@@ -270,7 +271,7 @@ PRNCompiledExpression * prn_compile_expression( sized_ptr_t expression, range_sp
 
             bool convertedAValue;
 
-            convertedAValue = !!(((uint64_t)matchEnd) * (uint64_t)(matchEnd - matchStart));
+            convertedAValue = !! ( !!((uint64_t)matchEnd) & !!((uint64_t)(matchEnd - matchStart)) );
 
             if ( *matchEnd == '.' )
             {
