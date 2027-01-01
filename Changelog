@@ -20,6 +20,9 @@ databases. Wow.
 	loaded_webstore__noindexes.db from tests/test_databases so they will be
 	unzipped fresh from the checked-in .gz versions
 
+* Massive rewrite / cleanup of Records and Table storage. DB size has shrunk,
+performance increased, database load times decreased.
+	Data format changed. All test data has been regenerated.
 
 Current performance improvement over measures 2.0.0 - 3.5% on total webstore
 run indexed, 14% improvement on total webstore noindexes, 28.7% improvement on
