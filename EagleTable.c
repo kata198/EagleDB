@@ -586,19 +586,6 @@ EagleTable *eagletable_load(EagleDumpItem *eagleTableDump)
 
         uint64_t thisRecordId;
 
-#ifdef CONVERT_FROM_OLD_FORMAT
-        Multi64Hashes thisRecordKeyHashes;
-        // record key hashes
-        memcpy(&thisRecordKeyHashes, eagleTableDumpBytesPtr, sizeof(Multi64Hashes));
-        eagleTableDumpBytesPtr += sizeof(Multi64Hashes);
-
-        thisRecordId = thisRecordKeyHashes.fastHash;
-
-#else
-//        memcpy( &thisRecordId, eagleTableDumpBytesPtr, sizeof(uint64_t) );
-//        eagleTableDumpBytesPtr += sizeof(uint64_t);
-#endif
-
         // record dump size and bytes
         thisRecordDump = (EagleDumpItem *)eagleTableDumpBytesPtr;
         eagleTableDumpBytesPtr += EAGLEDUMP_OFFSET_BYTES + thisRecordDump->numBytes;

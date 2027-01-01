@@ -257,19 +257,7 @@ HashItem *hashitem_load(EagleDumpItem *dumpItem)
 
     hashItem->next = NULL;
 
-    #ifdef CONVERT_FROM_OLD_FORMAT
-      Multi64Hashes curHashes;
-
-      // TODO: COPY OUT THE HASHES FROM OLD FORMAT
-      memcpy(& curHashes, dumpItemBytesPtr, sizeof(Multi64Hashes));
-      dumpItemBytesPtr += sizeof(Multi64Hashes);
-
-      hashItem->keyHash = curHashes.fastHash;
-    #else
-
-        memcpy( & hashItem->keyHash, dumpItemBytesPtr, sizeof(uint64_t));
-
-    #endif
+    memcpy( & hashItem->keyHash, dumpItemBytesPtr, sizeof(uint64_t));
 
     hashItem->dataSize = dataSize;
 

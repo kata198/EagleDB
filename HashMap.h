@@ -56,8 +56,6 @@ SPDX-License-Identifier: GPL-2.0-only
 #include "EagleDump.h"
 
 
-//#define CONVERT_FROM_OLD_FORMAT 1
-
 inline __attribute__((always_inline)) size_t hash_to_bucket_idx(size_t numBuckets, uint64_t hashValue)
 {
     // Force power of two bucket sizes so we can use a mask here instead of mod
