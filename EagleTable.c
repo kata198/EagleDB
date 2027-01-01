@@ -5964,7 +5964,7 @@ size_t eagletable_delete_records_by_ids(EagleTable *table, record_id_t_list reco
     size_t numIndexes;
 
     EagleTableIndex **allIndexes = NULL;
-    uint64_t *indexFieldNameHashes;
+    uint64_t *indexFieldNameHashes = NULL;
 
     numIndexes = table->numIndexes;
 
