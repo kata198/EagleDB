@@ -36,11 +36,10 @@ tests/*.sql
 **/.eaglecli-history
 dump_eagledb.db
 loaded_eagledb.db
-tests/test_databases/*.gz
-tests/test_databases/*.db
 processed_p*sql*
 eagle*_output*
 psql*output*
 sqlite*output*
 sorted_*
 *.db
+tests/
