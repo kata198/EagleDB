@@ -4239,7 +4239,7 @@ static record_id_t ** _eagle_filter_join_gather_rows( EagleFilterJoin_ProcessDat
                 didFindId = ! ( thisMatchedIdIdx == EAGLESET_NO_RESULT_SENTINAL );
 
 
-    #if 0 // commented because we should always find it as this point
+    #if 1 // commented because we should always find it as this point
 
                 if ( unlikely( ! didFindId ) )
                 {

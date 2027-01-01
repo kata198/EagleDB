@@ -112,7 +112,6 @@ void eagle_delayedfree( Eagle_DelayedFree_Queue *delayedFreeQueue, void *item, F
 #endif
 
     Eagle_DelayedFree_Item newItem;
-    Multi64Hashes          newItemHashes;
 
     uint64_t fastHash;
 
@@ -120,9 +119,7 @@ void eagle_delayedfree( Eagle_DelayedFree_Queue *delayedFreeQueue, void *item, F
 
     newItem = (Eagle_DelayedFree_Item) { .freeAt = time(NULL) + delaySeconds, .item=item, .freeFunction=freeFunction, .fastHash=fastHash };
 
-    newItemHashes = (Multi64Hashes) { .fastHash = fastHash, .xxHash = { .low64=0, .high64=0 }, .sourceSize=sizeof(Eagle_DelayedFree_Item)};
-
-    delayedFreeItem = hashitem_create_with_hashes( sized_ptr_t_create( &newItem, sizeof(Eagle_DelayedFree_Item) ), newItemHashes );
+    delayedFreeItem = hashitem_create_with_hashes( sized_ptr_t_create( &newItem, sizeof(Eagle_DelayedFree_Item) ), fastHash );
 
     hashmap_insert_item( delayedFreeMap, delayedFreeItem );
 

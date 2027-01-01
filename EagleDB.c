@@ -129,9 +129,9 @@ EagleDumpItem *eagledb_dump(EagleDB *eagleDB)
     size_t totalTablesDumpSize = 0;
 
     tableDumps = je_malloc( sizeof(EagleDumpItem*) * numTables);
-    Multi64Hashes **tableKeyHashes;
+    uint64_t *tableKeyHashes;
 
-    tableKeyHashes = je_malloc(sizeof(Multi64Hashes) * numTables);
+    tableKeyHashes = je_malloc(sizeof(uint64_t) * numTables);
 
 
     for(size_t i=0; i < numTables; i++ )
@@ -140,7 +140,7 @@ EagleDumpItem *eagledb_dump(EagleDB *eagleDB)
 
         EagleTable *thisTable = ( (EagleTable**) thisItem->data )[0];
 
-        tableKeyHashes[i] = &thisItem->keyHashes;
+        tableKeyHashes[i] = thisItem->keyHash;
 
         tableDumps[i] = eagletable_dump( thisTable );
 
@@ -148,7 +148,7 @@ EagleDumpItem *eagledb_dump(EagleDB *eagleDB)
     }
 
     size_t dumpSize = sizeof(size_t) + // numTables
-        sizeof(Multi64Hashes) * numTables + // each key hash
+        sizeof(uint64_t) * numTables + // each key hash
         sizeof(size_t) * numTables + // each table dump size
         totalTablesDumpSize // table dumps
     ;
@@ -171,8 +171,8 @@ EagleDumpItem *eagledb_dump(EagleDB *eagleDB)
         thisTableDumpItemSize = thisTableDumpItem->numBytes;
 
         // table key hashes
-        memcpy(dbDumpBytesPtr, tableKeyHashes[i], sizeof(Multi64Hashes));
-        dbDumpBytesPtr += sizeof(Multi64Hashes);
+        memcpy(dbDumpBytesPtr, & tableKeyHashes[i], sizeof(uint64_t));
+        dbDumpBytesPtr += sizeof(uint64_t);
 
         // this table dump size
         memcpy(dbDumpBytesPtr, &thisTableDumpItemSize, sizeof(size_t));
@@ -231,11 +231,19 @@ EagleDB *eagledb_load(EagleDumpItem *dbDump)
         EagleDumpItem *thisTableDump;
         EagleTable *thisTable;
 
-        Multi64Hashes keyHashes;
+        uint64_t keyHash;
 
+#ifdef CONVERT_FROM_OLD_FORMAT
         // key hashes
+        Multi64Hashes keyHashes;
         memcpy(&keyHashes, dbDumpBytesPtr, sizeof(Multi64Hashes));
         dbDumpBytesPtr += sizeof(Multi64Hashes);
+
+        keyHash = keyHashes.fastHash;
+#else
+        memcpy( &keyHash, dbDumpBytesPtr, sizeof(uint64_t));
+        dbDumpBytesPtr += sizeof(uint64_t);
+#endif
 
         thisTableDump = (EagleDumpItem*)dbDumpBytesPtr;
         dbDumpBytesPtr += EAGLEDUMP_OFFSET_BYTES + thisTableDump->numBytes;
@@ -244,7 +252,7 @@ EagleDB *eagledb_load(EagleDumpItem *dbDump)
 
         HashItem *thisHashItem;
 
-        thisHashItem = hashitem_create_with_hashes(sized_ptr_t_create(&thisTable, sizeof(void*)), keyHashes);
+        thisHashItem = hashitem_create_with_hashes(sized_ptr_t_create(&thisTable, sizeof(void*)), keyHash);
 
         hashmap_insert_item_nolock(eagleDB->tables, thisHashItem);
 
@@ -319,13 +327,16 @@ EagleTable *eagledb_create_table(EagleDB *eagleDB, sized_ptr_t tableName, sized_
 
     EagleTable *newTable;
     HashItem *tableHashItem;
-    Multi64Hashes keyHashes = { .fastHash = FAST_HASH_FUNC_SPTR(tableName), .xxHash = { .low64=0, .high64=0 } , .sourceSize=sizeof(void*)};
+
+    uint64_t keyHash;
+
+    keyHash = FAST_HASH_FUNC_SPTR(tableName);
 
     newTable = eagletable_create( tableName, indexFieldNames, indexTypes, schemaFieldCollection);
 
     eagletable_set_delayedfree_queue( newTable, eagleDB->delayedFreeQueue );
 
-    tableHashItem = hashitem_create_with_hashes(sized_ptr_t_create(&newTable, sizeof(void*)), keyHashes);
+    tableHashItem = hashitem_create_with_hashes(sized_ptr_t_create(&newTable, sizeof(void*)), keyHash);
 
     hashmap_insert_item(eagleDB->tables, tableHashItem);
 
@@ -370,7 +381,7 @@ bool eagledb_optimize_table(EagleDB *eagleDB, sized_ptr_t tableName)
 
     HashItem *newTableHashItem;
 
-    newTableHashItem = hashitem_create_with_hashes(sized_ptr_t_create(&newTable, sizeof(void*)), oldTableHashItem->keyHashes);
+    newTableHashItem = hashitem_create_with_hashes(sized_ptr_t_create(&newTable, sizeof(void*)), oldTableHashItem->keyHash);
 
     HashItem *swappedItem;
 
@@ -1888,7 +1899,7 @@ static record_id_t *_eagledb_filter_table_record_ids_comparison_in(EagleTable *t
 
             theseMatchedIds = (record_id_t *) chainmap_splitbuckets_find_derefed_values_by_keyhashes( fieldValueToIdsMap, splitBuckets, &numTheseMatchedIds);
 
-            hashmap_splitbuckets_destroy( splitBuckets );
+            chainmap_splitbuckets_destroy( splitBuckets );
 
             if ( calculatedHashes )
                 je_free( allHashes );
@@ -2133,7 +2144,7 @@ static record_id_t *_eagledb_filter_table_record_ids_comparison_notin(EagleTable
 
             theseMatchedIds = (record_id_t *) chainmap_splitbuckets_find_derefed_values_by_keyhashes( fieldValueToIdsMap, splitBuckets, &numTheseMatchedIds);
 
-            hashmap_splitbuckets_destroy( splitBuckets );
+            chainmap_splitbuckets_destroy( splitBuckets );
 
             if ( calculatedHashes )
                 je_free(allHashes);
@@ -5702,7 +5713,7 @@ EagleSearchResult *eagledb_join_with_filters(EagleDB *eagleDB, sized_ptr_t table
 
     EagleSearchResult *searchResult;
 
-    record_id_t_list matchedRecordIds;
+    record_id_t_list matchedRecordIds = {0};
     size_t numMatchedRecords;
 
     size_t numJoins = 0;

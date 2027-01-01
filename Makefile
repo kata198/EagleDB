@@ -303,7 +303,7 @@ cleanall:
 	${MAKE} clean
 	rm -f ${STATIC_LIBS}
 	cd xxhash && make clean && cd ..
-	cd pthreadpool && make clean && cd ..
+	cd pthreadpool && rm -f *.o && make clean && cd ..
 	cd jemalloc && make clean && cd ..
 
 

@@ -22,7 +22,7 @@ databases. Wow.
 
 
 Current performance improvement over measures 2.0.0 - 3.5% on total webstore
-run indexed, 14% improvement on total webstore noindexes, 26% improvement on
+run indexed, 14% improvement on total webstore noindexes, 28.7% improvement on
 total test suite
 
 

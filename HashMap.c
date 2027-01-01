@@ -62,42 +62,6 @@ SPDX-License-Identifier: GPL-2.0-only
 #include "eagle_hash.h"
 
 
-/**********************************************
- *  ATTENTION:
- *
- *      Do NOT try to refactor this model.
- *
- *      It is already hand-tuned by experimental data,
- *      and has probably had the most hands-on time
- *      refining and optimizing of any part of this project.
- *
- *      Yes: Two different shapes and types of storage are used.
- *      Yes: Data is generic char[] and void* even when we are storing
- *             base types like record_id_t (uint64_t).
- *      Yes: It looks kinda ugly, and a lot of the functions seem
- *             like they could be rewritten a lot simpler.
- *           They cannot. The complexity is intentional.
- *           The means of access is intentional.
- *
- *      The forms of the data in char[] and void*
- *         prevents the compiler from being "too helpful" and
- *         optimizing away from the model itself.
- *
- *      This is about LOCALITY and reducing pressure on the MMU, *out of order execution*,
- *        and reducing page faults. THAT is where the speed is, not in code cleanliness or
- *        on-paper efficency.
- *
- *      Even things like records only using the first field of Multi64Hashes is IMPORTANT
- *      The zeros following are IMPORTANT. They are NOT wasted space.
- *      The CPU learns on our use of this model across the board, and becomes a cache riding MACHINE.
- *
- *      11.6x speed of sqlite3 at time of writing. You do not need to "fix" anything here.
- *      Inserts are Instant.
- *      Record access is instant.
- *
- *      Leave it alone.
- */
-
 //#define XXH_INLINE_ALL
 
 ///////////////////////// GENERIC STUFF /////////////////////
@@ -205,14 +169,13 @@ HashItem *hashitem_create(sized_ptr_t dataPtr)
     if ( numPaddingBytes > 0 )
         memset( & hashItem->data[dataSizeAligned - numPaddingBytes], 0x0, numPaddingBytes );
 
-    memset(&hashItem->keyHashes, 0x0, sizeof(Multi64Hashes));
-
+    hashItem->keyHash = 0;
     hashItem->next = NULL;
 
     return hashItem;
 }
 
-HashItem *hashitem_create_with_hashes(sized_ptr_t dataPtr, const Multi64Hashes keyHashes)
+HashItem *hashitem_create_with_hashes(sized_ptr_t dataPtr, uint64_t keyHash)
 {
     HashItem *hashItem;
 
@@ -228,7 +191,7 @@ HashItem *hashitem_create_with_hashes(sized_ptr_t dataPtr, const Multi64Hashes k
     hashItem->dataSize = SIZED_PTR_SIZE(dataPtr);
     memcpy(hashItem->data, SIZED_PTR_AS(dataPtr, void*), dataSizeAligned );
 
-    memcpy(&hashItem->keyHashes, &keyHashes, sizeof(Multi64Hashes));
+    hashItem->keyHash = keyHash;
 
     hashItem->next = NULL;
 
@@ -251,7 +214,7 @@ EagleDumpItem *hashitem_dump(HashItem *hashItem)
     dataSize = hashItem->dataSize;
     dataSizeAligned= align_size64(dataSize);
 
-    size_t dumpSize = sizeof(Multi64Hashes) + // key hashes
+    size_t dumpSize = sizeof(uint64_t) + // key hashes
         sizeof(size_t) + // dataSize
         dataSizeAligned// data
     ;
@@ -264,8 +227,8 @@ EagleDumpItem *hashitem_dump(HashItem *hashItem)
     memcpy(dumpBytesPtr, &dataSize, sizeof(size_t));
     dumpBytesPtr += sizeof(size_t);
 
-    memcpy(dumpBytesPtr, &hashItem->keyHashes, sizeof(Multi64Hashes));
-    dumpBytesPtr += sizeof(Multi64Hashes);
+    memcpy(dumpBytesPtr, &hashItem->keyHash, sizeof(uint64_t));
+    dumpBytesPtr += sizeof(uint64_t);
 
     memcpy(dumpBytesPtr, hashItem->data, dataSizeAligned);
     dumpBytesPtr += dataSizeAligned;
@@ -294,11 +257,20 @@ HashItem *hashitem_load(EagleDumpItem *dumpItem)
 
     hashItem->next = NULL;
 
+    #ifdef CONVERT_FROM_OLD_FORMAT
+      Multi64Hashes curHashes;
 
-    memcpy(&hashItem->keyHashes, dumpItemBytesPtr, sizeof(Multi64Hashes));
-    dumpItemBytesPtr += sizeof(Multi64Hashes);
+      // TODO: COPY OUT THE HASHES FROM OLD FORMAT
+      memcpy(& curHashes, dumpItemBytesPtr, sizeof(Multi64Hashes));
+      dumpItemBytesPtr += sizeof(Multi64Hashes);
 
-    // TODO: Align the memcpy by always allocating and reading 64-bit aligned data
+      hashItem->keyHash = curHashes.fastHash;
+    #else
+
+        memcpy( & hashItem->keyHash, dumpItemBytesPtr, sizeof(uint64_t));
+
+    #endif
+
     hashItem->dataSize = dataSize;
 
     memcpy(hashItem->data, dumpItemBytesPtr, dataSizeAligned);
@@ -593,7 +565,7 @@ inline void hashmap_insert_item(HashMap *hashMap, HashItem *thisItem)
 
     numBuckets = hashMap->numBuckets;
 
-    fastHash = thisItem->keyHashes.fastHash;
+    fastHash = thisItem->keyHash;
 
     bucketIdx = hash_to_bucket_idx(numBuckets, fastHash);
 
@@ -632,7 +604,7 @@ inline void hashmap_insert_item_nolock(HashMap *hashMap, HashItem *thisItem)
 
     numBuckets = hashMap->numBuckets;
 
-    fastHash = thisItem->keyHashes.fastHash;
+    fastHash = thisItem->keyHash;
 
     bucketIdx = hash_to_bucket_idx(numBuckets, fastHash);
 
@@ -668,7 +640,7 @@ HashItem *hashmap_insert(HashMap *hashMap, sized_ptr_t keyPtr, sized_ptr_t dataP
     }
     else
     {
-        calculate_multi_hashes(keyPtr, &thisItem->keyHashes);
+        thisItem->keyHash = FAST_HASH_FUNC_SPTR(keyPtr);
     }
 
     // Data hashes are created in hashitem_create
@@ -679,77 +651,6 @@ HashItem *hashmap_insert(HashMap *hashMap, sized_ptr_t keyPtr, sized_ptr_t dataP
     return thisItem;
 }
 
-
-HashItem* hashmap_remove_by_hashes_and_value(HashMap *hashMap, Multi64Hashes keyHashes, bytes_t *dataValue)
-{
-    size_t numBuckets;
-    size_t bucketIdx;
-
-    HashItem *bucket;
-
-    uint64_t fastHash;
-
-    numBuckets = hashMap->numBuckets;
-
-    fastHash = keyHashes.fastHash;
-
-    bucketIdx = hash_to_bucket_idx(numBuckets, fastHash);
-
-    pthread_mutex_lock( hashMap->mutex );
-
-    bucket = hashMap->buckets[bucketIdx];
-
-    HashItem *prevBucketItem = NULL;
-    HashItem *curBucketItem;
-
-
-    size_t dataValueSize = sizeof(size_t) + dataValue->numBytes;
-
-    for( curBucketItem = bucket; curBucketItem != NULL; prevBucketItem = curBucketItem , curBucketItem = curBucketItem->next )
-    {
-        if ( multi64_hashes_is_same( keyHashes, curBucketItem->keyHashes ) )
-            if ( memcmp(&curBucketItem->dataSize, dataValue, dataValueSize) == 0 ) // These both share the definition of bytes_t and will abort if sizes differ
-//            if ( multi64_hashes_is_same( valueHashes, curBucketItem->dataHashes ) )
-                break;
-
-    }
-
-    if ( unlikely(curBucketItem == NULL ) )
-    {
-        pthread_mutex_unlock( hashMap->mutex );
-        return NULL;
-    }
-
-    memset(& curBucketItem->keyHashes, 0x0, sizeof(Multi64Hashes) ); // Zero the hashes so this will no longer match
-
-    if ( curBucketItem != bucket )
-    {
-        // Remove this link
-        prevBucketItem->next = curBucketItem->next;
-
-        // If we had no next node, we were the tail. Update tails to previous node
-        if ( hashMap->bucketTails[bucketIdx] == curBucketItem )
-            hashMap->bucketTails[bucketIdx] = prevBucketItem;
-    }
-    else
-    {
-        // Start the bucket at the next node, or null
-        hashMap->buckets[bucketIdx] = curBucketItem->next;
-
-        if ( hashMap->buckets[bucketIdx] == NULL )
-            hashMap->bucketTails[bucketIdx] = NULL; // Null the tail if we removed the only item in the bucket
-
-        else if ( hashMap->bucketTails[bucketIdx] == curBucketItem )
-            hashMap->bucketTails[bucketIdx] = curBucketItem->next;
-    }
-
-   // curBucketItem->next = NULL;
-
-    pthread_mutex_unlock( hashMap->mutex );
-
-    return curBucketItem;
-
-}
 
 HashItem* hashmap_remove_by_fasthash(HashMap *hashMap, uint64_t fastHash)
 {
@@ -771,7 +672,7 @@ HashItem* hashmap_remove_by_fasthash(HashMap *hashMap, uint64_t fastHash)
 
     for( curBucketItem = bucket; curBucketItem != NULL; prevBucketItem = curBucketItem , curBucketItem = curBucketItem->next )
     {
-        if ( fastHash == curBucketItem->keyHashes.fastHash )
+        if ( fastHash == curBucketItem->keyHash )
             break;
 
     }
@@ -782,7 +683,7 @@ HashItem* hashmap_remove_by_fasthash(HashMap *hashMap, uint64_t fastHash)
         return NULL;
     }
 
-    memset(& curBucketItem->keyHashes, 0x0, sizeof(Multi64Hashes) ); // clear the hashes so this will no longer match
+    curBucketItem->keyHash = 0; // clear the hashes so this will no longer match
 
     if ( curBucketItem != bucket )
     {
@@ -959,15 +860,6 @@ HashItem** hashmap_remove_by_many_hashes_and_uint64_values(HashMap *hashMap, siz
 }
 #endif
 
-HashItem* hashmap_remove(HashMap *hashMap, sized_ptr_t keyPtr, bytes_t *dataPtr)
-{
-    Multi64Hashes keyHashes;
-
-    calculate_multi_hashes(keyPtr, &keyHashes);
-
-    return hashmap_remove_by_hashes_and_value(hashMap, keyHashes, dataPtr);
-}
-
 #if 0 //unused
 // Don't use this outside testing
 HashItem *hashmap_find_item(HashMap *hashMap, sized_ptr_t keyPtr, sized_ptr_t dataPtr)
@@ -985,10 +877,7 @@ HashItem *hashmap_find_item_by_key(HashMap *hashMap, sized_ptr_t keyPtr)
     size_t bucketIdx;
     uint64_t fastHashValue;
 
-    Multi64Hashes keyHashes;
-
-    calculate_multi_hashes( keyPtr, &keyHashes);
-    fastHashValue = keyHashes.fastHash;
+    fastHashValue = FAST_HASH_FUNC_SPTR(keyPtr);
 
     numBuckets = hashMap->numBuckets;
 
@@ -1009,7 +898,7 @@ HashItem *hashmap_find_item_by_key(HashMap *hashMap, sized_ptr_t keyPtr)
 
     for( curBucketItem = bucket; curBucketItem != NULL; curBucketItem = curBucketItem->next )
     {
-        if ( multi64_hashes_is_same( keyHashes, curBucketItem->keyHashes ) )
+        if ( fastHashValue == curBucketItem->keyHash )
             return curBucketItem;
 
     }
@@ -1077,7 +966,7 @@ HashItem *hashmap_find_item_by_fast_hash(HashMap *hashMap, uint64_t fastHashValu
 
     for( curBucketItem = bucket; curBucketItem != NULL; curBucketItem = curBucketItem->next )
     {
-        if ( fastHashValue == curBucketItem->keyHashes.fastHash )
+        if ( fastHashValue == curBucketItem->keyHash )
             return curBucketItem;
 
     }
@@ -1149,7 +1038,7 @@ void *hashmap_find_value_by_fast_hash(HashMap *hashMap, uint64_t fastHashValue)
 
     for( curBucketItem = bucket; curBucketItem != NULL; curBucketItem = curBucketItem->next )
     {
-        if ( fastHashValue == curBucketItem->keyHashes.fastHash )
+        if ( fastHashValue == curBucketItem->keyHash )
             return curBucketItem->data;
 
     }
@@ -1273,6 +1162,7 @@ HashItem **hashmap_find_items_by_key(HashMap *hashMap, sized_ptr_t keyPtr, size_
 }
 #endif
 
+#if 0
 HashItem **hashmap_find_items_by_value(HashMap *hashMap, sized_ptr_t dataPtr, size_t *outNumFindItems)
 {
     size_t numBuckets;
@@ -1340,10 +1230,11 @@ HashItem **hashmap_find_items_by_value(HashMap *hashMap, sized_ptr_t dataPtr, si
 
     return foundItems;
 }
+#endif
 
 typedef struct
 {
-    Multi64Hashes keyHashes;
+    uint64_t keyHash;
     void *value;
 } KeyValue;
 
@@ -1353,16 +1244,13 @@ void **hashmap_find_values_by_key(HashMap *hashMap, sized_ptr_t keyPtr, size_t *
     size_t bucketIdx;
     uint64_t fastHashValue;
 
-    Multi64Hashes keyHashes;
-
     void **foundValues;
     size_t maxFoundValues = 128;
     size_t numFoundValues = 0;
 
     *outNumFoundValues = 0;
 
-    calculate_multi_hashes(keyPtr, &keyHashes);
-    fastHashValue = keyHashes.fastHash;
+    fastHashValue = FAST_HASH_FUNC_SPTR(keyPtr);
 
     numBuckets = hashMap->numBuckets;
 
@@ -1385,7 +1273,7 @@ void **hashmap_find_values_by_key(HashMap *hashMap, sized_ptr_t keyPtr, size_t *
 
     for( curBucketItem = bucket; curBucketItem != NULL; curBucketItem = curBucketItem->next )
     {
-        KeyValue thisKeyValue = { .keyHashes = curBucketItem->keyHashes, .value = curBucketItem->data };
+        KeyValue thisKeyValue = { .keyHash = curBucketItem->keyHash, .value = curBucketItem->data };
         keyValues[keyValuesIdx++] = thisKeyValue;
 
         if ( unlikely(keyValuesIdx >= maxKeyValues - 1 ) )
@@ -1400,7 +1288,7 @@ void **hashmap_find_values_by_key(HashMap *hashMap, sized_ptr_t keyPtr, size_t *
     {
         KeyValue thisKeyValue = keyValues[ keyValuesIdx ];
 
-        if ( multi64_hashes_is_same( keyHashes, thisKeyValue.keyHashes ) )
+        if ( fastHashValue == thisKeyValue.keyHash  )
         {
             numFoundValues += 1;
 
@@ -1794,47 +1682,6 @@ void *hashmap_get_all_derefed_values(HashMap *hashMap, size_t *outNumItems)
     return ret;
 }
 
-Multi64Hashes **hashmap_get_all_keyhashes(HashMap *hashMap, size_t *outNumKeyHashes)
-{
-    size_t maxItems = 16;
-    size_t numItems = 0;
-
-    Multi64Hashes **ret;
-
-    ret = je_malloc( sizeof(Multi64Hashes*) * maxItems);
-
-
-    for(size_t i=0; i < hashMap->numBuckets; i++)
-    {
-        HashItem *thisItem = hashMap->buckets[i];
-        if ( thisItem == NULL )
-            continue;
-
-        do {
-
-            if ( unlikely( numItems + 1 > maxItems ) )
-            {
-                maxItems <<= 2;
-                ret = je_realloc(ret, sizeof(Multi64Hashes*) * maxItems );
-            }
-
-            ret[numItems] = &thisItem->keyHashes;
-            numItems += 1;
-
-            thisItem = thisItem->next;
-
-        } while(thisItem != NULL );
-    }
-
-    // If we will save more than 5% of memory, realloc
-    if ( maxItems >= numItems*.95 )
-        ret = je_realloc(ret, sizeof(Multi64Hashes*) * numItems);
-
-    *outNumKeyHashes = numItems;
-
-    return ret;
-}
-
 uint64_t *hashmap_get_all_fasthashes(HashMap *hashMap, size_t *outNumFastHashes)
 {
     size_t maxItems = 16;
@@ -1859,7 +1706,7 @@ uint64_t *hashmap_get_all_fasthashes(HashMap *hashMap, size_t *outNumFastHashes)
                 ret = je_realloc(ret, sizeof(uint64_t) * maxItems );
             }
 
-            ret[numItems] = thisItem->keyHashes.fastHash;
+            ret[numItems] = thisItem->keyHash;
             numItems += 1;
 
             thisItem = thisItem->next;
@@ -1983,7 +1830,7 @@ HashItem *hashmap_swap_item_by_fasthash(HashMap *hashMap, uint64_t fastHashValue
 
     for( curBucketItem = bucket; curBucketItem != NULL; prevBucketItem = curBucketItem , curBucketItem = curBucketItem->next )
     {
-        if ( fastHashValue == curBucketItem->keyHashes.fastHash )
+        if ( fastHashValue == curBucketItem->keyHash )
             break;
 
     }
@@ -1994,7 +1841,7 @@ HashItem *hashmap_swap_item_by_fasthash(HashMap *hashMap, uint64_t fastHashValue
         return NULL;
     }
 
-    memset( & curBucketItem->keyHashes, 0x0, sizeof(Multi64Hashes) );
+    curBucketItem->keyHash = 0;
 
     if ( curBucketItem != bucket )
     {
@@ -2039,7 +1886,7 @@ bool hashmap_swap_item_by_olditem(HashMap *hashMap, HashItem *oldItem, HashItem 
 
     //printf("fastHash for %s is %lu\n", data, fastHashValue);
 
-    bucketIdx = hash_to_bucket_idx(numBuckets, oldItem->keyHashes.fastHash);
+    bucketIdx = hash_to_bucket_idx(numBuckets, oldItem->keyHash);
 
     //printf("Checking bucket id %d\n", bucketIdx);
 
@@ -2070,8 +1917,8 @@ bool hashmap_swap_item_by_olditem(HashMap *hashMap, HashItem *oldItem, HashItem 
         return false;
     }
 
-    // Zero the old item's keyhashes so it no longer matches
-    memset( & curBucketItem->keyHashes, 0x0, sizeof(Multi64Hashes) );
+    // Zero the old item's keyhash so it no longer matches
+    curBucketItem->keyHash = 0;
 
     if ( curBucketItem != bucket )
     {
@@ -2123,6 +1970,7 @@ static size_t find_uint64_in_list3(uint64_t needle, uint64_t *haystack, size_t n
     return 0;
 }
 
+#if 0
 Multi64Hashes_SplitBuckets * hashmap_splitbuckets_create( HashMap *hashMap, Multi64Hashes *allKeyHashes, size_t numKeyHashes)
 {
     size_t numBuckets;
@@ -2349,5 +2197,7 @@ void **hashmap_splitbuckets_find_derefed_values_by_keyhashes(HashMap *hashMap, M
 
     return foundValues;
 }
+
+#endif
 
 // vim: set ts=4 st=4 sw=4 expandtab

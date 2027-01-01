@@ -117,7 +117,7 @@ SPDX-License-Identifier: GPL-2.0-only
 
 #define TEST_DB_RELOAD 1
 
-//#define LOAD_DONT_GENERATE 1
+#define LOAD_DONT_GENERATE 1
 
 //#define CHECK_BUCKET_BALANCE 1
 

@@ -298,10 +298,6 @@ EagleDumpItem *eagletable_dump(EagleTable *eagleTable)
     size_t numRecords;
     EagleDumpItem **recordDumps = NULL;
 
-    // TODO: Need to refactor some stuff to make this key and value hash extraction cleaner
-    //  NOTE: For now, maybe these should be on heap, maybe on stack? On heap to save memory for now, maybe more performant on stack
-    Multi64Hashes **recordKeyHashes = NULL;
-    Multi64Hashes **recordDataHashes = NULL;
     size_t allRecordDumpSize = 0;
 
     recordItems = hashmap_get_all_items( eagleTable->records, &numRecords );
@@ -309,12 +305,10 @@ EagleDumpItem *eagletable_dump(EagleTable *eagleTable)
     if ( likely(numRecords > 0 ) )
     {
         recordDumps = je_malloc( sizeof(EagleDumpItem *) * numRecords );
-        recordKeyHashes = je_malloc( sizeof(Multi64Hashes *) * numRecords);
 
         for ( size_t i=0; i < numRecords; i++ )
         {
             HashItem *thisRecordItem = recordItems[i];
-            recordKeyHashes[i] = &thisRecordItem->keyHashes;
 
             recordDumps[i] = eagletable_record_dump( (EagleTableRecord*)thisRecordItem->data );
             allRecordDumpSize += recordDumps[i]->numBytes;
@@ -336,7 +330,6 @@ EagleDumpItem *eagletable_dump(EagleTable *eagleTable)
         sizeof(size_t) + // numIndexes
         totalIndexDumpSize + // indexes
         sizeof(size_t) + // numRecords
-        sizeof(Multi64Hashes) * numRecords + // key hashes
         sizeof(size_t) * numRecords + // record dump sizes
         allRecordDumpSize // records
     ;
@@ -413,8 +406,8 @@ EagleDumpItem *eagletable_dump(EagleTable *eagleTable)
             size_t thisRecordDumpSize = thisRecordDump->numBytes;
 
             // record key hashes
-            memcpy(eagleTableDumpBytesPtr, recordKeyHashes[recordNum], sizeof(Multi64Hashes));
-            eagleTableDumpBytesPtr += sizeof(Multi64Hashes);
+//            memcpy(eagleTableDumpBytesPtr, recordKeyHashes[recordNum], sizeof(Multi64Hashes));
+//            eagleTableDumpBytesPtr += sizeof(Multi64Hashes);
 
             // record dump size
             memcpy(eagleTableDumpBytesPtr, &thisRecordDumpSize, sizeof(size_t));
@@ -428,8 +421,7 @@ EagleDumpItem *eagletable_dump(EagleTable *eagleTable)
         }
 
         je_free(recordDumps);
-        je_free(recordKeyHashes);
-        je_free(recordDataHashes);
+//        je_free(recordKeyHashes);
     }
 
     je_free(recordItems);
@@ -587,7 +579,6 @@ EagleTable *eagletable_load(EagleDumpItem *eagleTableDump)
 
     size_t recordNum = 0;
 
-    // TODO: Need to tune this. Right now, this will use a lot of memory, but be really fast on inserts and searches
     for ( recordNum=0; recordNum < numRecords; recordNum++ )
     {
         EagleTableRecord thisRecord;
@@ -595,11 +586,18 @@ EagleTable *eagletable_load(EagleDumpItem *eagleTableDump)
 
         uint64_t thisRecordId;
 
+#ifdef CONVERT_FROM_OLD_FORMAT
         Multi64Hashes thisRecordKeyHashes;
-
         // record key hashes
         memcpy(&thisRecordKeyHashes, eagleTableDumpBytesPtr, sizeof(Multi64Hashes));
         eagleTableDumpBytesPtr += sizeof(Multi64Hashes);
+
+        thisRecordId = thisRecordKeyHashes.fastHash;
+
+#else
+//        memcpy( &thisRecordId, eagleTableDumpBytesPtr, sizeof(uint64_t) );
+//        eagleTableDumpBytesPtr += sizeof(uint64_t);
+#endif
 
         // record dump size and bytes
         thisRecordDump = (EagleDumpItem *)eagleTableDumpBytesPtr;
@@ -608,7 +606,7 @@ EagleTable *eagletable_load(EagleDumpItem *eagleTableDump)
         thisRecord = eagletable_record_load(thisRecordDump);
         thisRecordId = thisRecord._id;
 
-        HashItem *thisHashItem = hashitem_create_with_hashes( sized_ptr_t_create(&thisRecord, sizeof(EagleTableRecord)), thisRecordKeyHashes);
+        HashItem *thisHashItem = hashitem_create_with_hashes( sized_ptr_t_create(&thisRecord, sizeof(EagleTableRecord)), thisRecordId);
 
         hashmap_insert_item_nolock(eagleTable->records, thisHashItem);
 
@@ -2142,10 +2140,7 @@ uint64_t eagletable_insert_record(EagleTable *table, EagleTableRecord *record)
         record->fieldNameFastHashPositions[i] = HASHED_SIZED_PTR_LIST_ITEM_HASH_KEY( fields, i );
 
 
-    // Force key to not be a real hash but just the unique id
-    Multi64Hashes recordItemKeyHash = { .fastHash=record->_id, .xxHash={.low64=0,.high64=0} , .sourceSize=sizeof(record_id_t) };
-
-    HashItem *tableRecordItem = hashitem_create_with_hashes( sized_ptr_t_create(record, sizeof(EagleTableRecord)), recordItemKeyHash);
+    HashItem *tableRecordItem = hashitem_create_with_hashes( sized_ptr_t_create(record, sizeof(EagleTableRecord)), record->_id);
 
     hashmap_insert_item(table->records, tableRecordItem);
     // Need to have the hashes of all the values for association to key
@@ -4913,9 +4908,7 @@ size_t eagletable_update_records_by_ids(EagleTable *table, record_id_t_list reco
 
         HashItem *newItem;
 
-        Multi64Hashes newHashes = { .fastHash = recordId, .xxHash={0}, .sourceSize = sizeof(record_id_t) };
-
-        newItem = hashitem_create_with_hashes( sized_ptr_t_create( & newRecord, sizeof(EagleTableRecord) ), newHashes );
+        newItem = hashitem_create_with_hashes( sized_ptr_t_create( & newRecord, sizeof(EagleTableRecord) ),  recordId);
 
         bool successfulSwap;
 
@@ -5545,8 +5538,6 @@ size_t eagletable_update_records_by_ids__old_batched(EagleTable *table, record_i
         oldRecord = (EagleTableRecord*) & oldRecordItem->data;
 
         hashed_sized_ptr_t **changedIndexedFieldData = NULL;
-
-        //Multi64Hashes recordItemKeyHash = { .fastHash = recordId, .xxHash = {.low64=0, .high64=0}, .sourceSize=sizeof(record_id_t) };
 
         // Create copy of this record with updates/additions, and note what changed on indexed field
         newFields = eagletable_record_new_fields_copy_and_update(oldRecord, updateFieldNameFastHashes, updateFieldValues, updateFieldValueDataHashes, changedIndexedFieldHashes, numChangedIndexedFieldHashes, &changedIndexedFieldData, &newNumFields);
