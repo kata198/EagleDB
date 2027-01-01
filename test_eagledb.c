@@ -1,7 +1,7 @@
 /********************************************************************************
     Eagle/EagleDB/EagleSQL -- test_eagledb.c
 
-    Copyright (c) 2026 Timothy Savannah
+    Copyright (c) 2026, 2027 Timothy Savannah
 
     This program is free software; you can redistribute it and/or modify
     it under the terms of the GNU General Public License as published by

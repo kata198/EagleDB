@@ -1,7 +1,7 @@
 /********************************************************************************
     Eagle/EagleDB/EagleSQL -- ChainMap.c
 
-    Copyright (c) 2026 Timothy Savannah
+    Copyright (c) 2026, 2027 Timothy Savannah
 
     This program is free software; you can redistribute it and/or modify
     it under the terms of the GNU General Public License as published by
@@ -432,7 +432,7 @@ ChainMap *chainmap_load(EagleDumpItem *dumpItem, size_t numBuckets)
 
         if ( unlikely(numItemsInThisChain > chainItemGroupSize ) )
         {
-            chainItemGroupSize = numItemsInThisChain * 1.25;
+            chainItemGroupSize = (numItemsInThisChain * 1.25) + 4;
             je_free(chainItemGroup); // Don't realloc, we don't need to copy the data
             chainItemGroup = je_malloc( sizeof(ChainItem *) * chainItemGroupSize );
         }
