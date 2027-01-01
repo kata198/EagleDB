@@ -1815,11 +1815,11 @@ static record_id_t *_eagle_filter_table_record_ids_prevdata_in_associative(Eagle
 
         thisRecordId = myRecordIdsData[i];
 
-        HashItem *hashedItem;
+        ChainItem *chainItem;
 
-        hashedItem = hashitem_create_with_hashes( sized_ptr_t_create( & thisRecordId, sizeof(size_t) ), myAllHashes[ i ] );
+        chainItem = chainitem_create( sized_ptr_t_create( &thisRecordId, sizeof(size_t) ) );
 
-        chainmap_insert_item_nolock( myHashToMyIdxMap, hashedItem );
+        chainmap_insert_item_nolock( myHashToMyIdxMap, chainItem, myAllHashes[i] );
     }
 
     record_id_t *theseMatchedIds;

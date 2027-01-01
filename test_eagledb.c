@@ -562,18 +562,22 @@ int main(int argc, char* argv[])
         fprintf(stderr, "No load_eagledb.db\n");
         exit(1);
       }
-      EagleDumpItem *loadDump;
+
+      sized_ptr_t fileContents;
 
       struct stat st;
 
       stat("load_eagledb.db", &st);
 
-      loadDump = je_malloc(st.st_size + 1);
-      fread(&loadDump->numBytes, sizeof(size_t), 1, dbLoadFile);
-      fread(loadDump->bytes, sizeof(char), st.st_size, dbLoadFile);
+      SIZED_PTR_SIZE(fileContents) = st.st_size;
+      SIZED_PTR(fileContents) = je_malloc(st.st_size + 1);
+
+      fread( SIZED_PTR(fileContents), sizeof(char), SIZED_PTR_SIZE(fileContents), dbLoadFile );
       fclose(dbLoadFile);
 
-      eagleDB = eagledb_load(loadDump);
+      eagleDB = eagle_database_store_load( fileContents );
+
+      je_free( SIZED_PTR(fileContents ) );
 
     #else
 
@@ -1108,10 +1112,6 @@ int main(int argc, char* argv[])
 
     sized_ptr_t_list_free(indexedFieldNames);
     uint64_t_list_free(fieldNameFastHashes);
-
-    #ifdef LOAD_DONT_GENERATE
-      je_free(loadDump);
-    #endif
 
     return 0;
 }

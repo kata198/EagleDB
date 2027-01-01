@@ -63,7 +63,7 @@ SPDX-License-Identifier: GPL-2.0-only
 #define RECORDS_MAP_SIZE 4096
 //#define RECORDS_MAP_SIZE 4
 
-#define INDEXES_VALUE_MAP_SIZE 256
+#define INDEXES_VALUE_MAP_SIZE 512
 //#define INDEXES_VALUE_MAP_SIZE 4096
 
 // Set to 1 to enable automatic runtime expansion of tables when they exceed a performance ratio

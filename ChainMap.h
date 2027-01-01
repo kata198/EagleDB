@@ -50,6 +50,19 @@ SPDX-License-Identifier: GPL-2.0-only
 
 #include "HashMap.h"
 
+//#define CONVERT_FROM_OLD_FORMAT 1
+
+struct _ChainMap_Struct;
+
+typedef struct _ChainItem_Struct
+{
+    struct _ChainItem_Struct *next;
+
+    size_t dataSize;
+    unsigned char data[];
+
+} ChainItem;
+
 struct _ChainMap_ChainStart;
 
 typedef struct _ChainMap_ChainStart
@@ -58,8 +71,8 @@ typedef struct _ChainMap_ChainStart
     struct _ChainMap_ChainStart *next;
 
     Multi64Hashes keyHashes;
-    HashItem *head;
-    HashItem *tail;
+    ChainItem *head;
+    ChainItem *tail;
 
     size_t   numItemsInChain;
 
@@ -78,65 +91,76 @@ typedef struct _ChainMap_Struct
 
 ChainMap *chainmap_create(size_t numBuckets);
 
+ChainItem *chainitem_create(sized_ptr_t dataPtr);
+
 // destroy hashmap and all items within
-void chainmap_destroy(ChainMap *hashMap);
-void chainmap_destroy_from_ptr(void *hashMapPtr);
+void chainmap_destroy(ChainMap *chainMap);
+void chainmap_destroy_from_ptr(void *chainMapPtr);
 
 // destroy only the hashmap container itself, leave items alone.
-void chainmap_destroy_container_only(ChainMap *hashMap);
+void chainmap_destroy_container_only(ChainMap *chainMap);
 
-EagleDumpItem *chainmap_dump(ChainMap *hashMap);
+EagleDumpItem *chainmap_dump(ChainMap *chainMap);
 ChainMap *chainmap_load(EagleDumpItem *dumpItem, size_t numBuckets);
+
+EagleDumpItem *chainitem_dump(ChainItem *chainItem);
+#ifdef CONVERT_FROM_OLD_FORMAT
+ChainItem *chainitem_load(EagleDumpItem *dumpItem, Multi64Hashes *outHashes);
+#else
+ChainItem *chainitem_load(EagleDumpItem *dumpItem);
+#endif
 
 ChainMap *chainmap_copy_and_expand_buckets(ChainMap *oldChainMap, size_t newNumBuckets);
 
-HashItem* chainmap_insert(ChainMap *hashMap, sized_ptr_t keyPtr, sized_ptr_t dataPtr);
+ChainItem* chainmap_insert(ChainMap *chainMap, sized_ptr_t keyPtr, sized_ptr_t dataPtr);
 
-void chainmap_insert_item(ChainMap *hashMap, HashItem *thisItem);
-void chainmap_insert_item_nolock(ChainMap *hashMap, HashItem *thisItem);
+void chainmap_insert_item(ChainMap *chainMap, ChainItem *thisItem, Multi64Hashes keyHashes);
+void chainmap_insert_item_nolock(ChainMap *chainMap, ChainItem *thisItem, Multi64Hashes keyHashes);
 
-HashItem *chainmap_find_item(ChainMap *hashMap, sized_ptr_t keyPtr, sized_ptr_t dataPtr);
-HashItem *chainmap_find_item_by_key(ChainMap *hashMap, sized_ptr_t keyPtr);
-HashItem *chainmap_find_item_by_keyhashes(ChainMap *hashMap, Multi64Hashes keyHashes);
-HashItem *chainmap_find_item_by_value(ChainMap *hashMap, sized_ptr_t dataPtr);
-HashItem *chainmap_find_item_by_fast_hash(ChainMap *hashMap, uint64_t fastHashValue);
+ChainItem *chainmap_find_item(ChainMap *chainMap, sized_ptr_t keyPtr, sized_ptr_t dataPtr);
+ChainItem *chainmap_find_item_by_key(ChainMap *chainMap, sized_ptr_t keyPtr);
+ChainItem *chainmap_find_item_by_keyhashes(ChainMap *chainMap, Multi64Hashes keyHashes);
+ChainItem *chainmap_find_item_by_value(ChainMap *chainMap, sized_ptr_t dataPtr);
+ChainItem *chainmap_find_item_by_fast_hash(ChainMap *chainMap, uint64_t fastHashValue);
 
-void *chainmap_find_value_by_fast_hash(ChainMap *hashMap, uint64_t fastHashValue);
-void *chainmap_find_value_by_key(ChainMap *hashMap, sized_ptr_t keyPtr);
+void *chainmap_find_value_by_fast_hash(ChainMap *chainMap, uint64_t fastHashValue);
+void *chainmap_find_value_by_key(ChainMap *chainMap, sized_ptr_t keyPtr);
 
-HashItem **chainmap_find_items(ChainMap *hashMap, sized_ptr_t keyPtr, sized_ptr_t dataPtr, size_t *outNumFindItems);
-HashItem **chainmap_find_items_by_value(ChainMap *hashMap, sized_ptr_t dataPtr, size_t *outNumFindItems);
-HashItem **chainmap_find_items_by_key(ChainMap *hashMap, sized_ptr_t keyPtr, size_t *outNumFindItems);
+ChainItem **chainmap_find_items(ChainMap *chainMap, sized_ptr_t keyPtr, sized_ptr_t dataPtr, size_t *outNumFindItems);
+ChainItem **chainmap_find_items_by_value(ChainMap *chainMap, sized_ptr_t dataPtr, size_t *outNumFindItems);
+ChainItem **chainmap_find_items_by_key(ChainMap *chainMap, sized_ptr_t keyPtr, size_t *outNumFindItems);
 
-void **chainmap_find_values_by_key(ChainMap *hashMap, sized_ptr_t keyPtr, size_t *outNumFoundValues);
-void **chainmap_find_values_by_keyhashes(ChainMap *hashMap, Multi64Hashes keyHashes, size_t *outNumFoundValues);
-void **chainmap_find_derefed_values_by_key(ChainMap *hashMap, sized_ptr_t keyPtr, size_t *outNumFoundValues);
-void **chainmap_find_derefed_values_by_keyhashes(ChainMap *hashMap, Multi64Hashes keyHashes, size_t *outNumFoundValues);
+void **chainmap_find_values_by_key(ChainMap *chainMap, sized_ptr_t keyPtr, size_t *outNumFoundValues);
+void **chainmap_find_values_by_keyhashes(ChainMap *chainMap, Multi64Hashes keyHashes, size_t *outNumFoundValues);
+void **chainmap_find_derefed_values_by_key(ChainMap *chainMap, sized_ptr_t keyPtr, size_t *outNumFoundValues);
+void **chainmap_find_derefed_values_by_keyhashes(ChainMap *chainMap, Multi64Hashes keyHashes, size_t *outNumFoundValues);
 
-HashItem **chainmap_get_all_items(ChainMap *hashMap, size_t *outNumItems);
+ChainItem **chainmap_get_all_items(ChainMap *chainMap, size_t *outNumItems);
 
-void **chainmap_get_all_values(ChainMap *hashMap, size_t *outNumItems);
-void *chainmap_get_all_derefed_values(ChainMap *hashMap, size_t *outNumItems);
+ChainMap_ChainStart **chainmap_get_all_chains(ChainMap *chainMap, size_t *outNumItems);
 
-Multi64Hashes **chainmap_get_all_keyhashes(ChainMap *hashMap, size_t *outNumKeyHashes);
-uint64_t *chainmap_get_all_fasthashes(ChainMap *hashMap, size_t *outNumFastHashes);
+void **chainmap_get_all_values(ChainMap *chainMap, size_t *outNumItems);
+void *chainmap_get_all_derefed_values(ChainMap *chainMap, size_t *outNumItems);
+
+Multi64Hashes **chainmap_get_all_keyhashes(ChainMap *chainMap, size_t *outNumKeyHashes);
+uint64_t *chainmap_get_all_fasthashes(ChainMap *chainMap, size_t *outNumFastHashes);
 
 
 // Returns the old item for late free
-HashItem *chainmap_swap_item_by_keyhashes(ChainMap *hashMap, Multi64Hashes keyHashes, HashItem *newItem);
-HashItem *chainmap_swap_item_by_fasthash(ChainMap *hashMap, uint64_t fastHashValue, HashItem *newItem);
+ChainItem *chainmap_swap_item_by_keyhashes(ChainMap *chainMap, Multi64Hashes keyHashes, ChainItem *newItem);
+ChainItem *chainmap_swap_item_by_fasthash(ChainMap *chainMap, uint64_t fastHashValue, ChainItem *newItem);
 
-HashItem* chainmap_remove_by_hashes_and_uint_value(ChainMap *hashMap, Multi64Hashes keyHashes, uint64_t dataValue);
-HashItem* chainmap_remove_by_fasthash(ChainMap *hashMap, uint64_t fastHash);
-HashItem** chainmap_remove_by_many_hashes_and_uint64_values(ChainMap *hashMap, size_t bucketIdx, Multi64Hashes *keyHashes, size_t numKeyHashes, uint64_t_list uint64Values, size_t *outNumFoundChains, size_t **outItemsPerChain);
-HashItem* chainmap_remove(ChainMap *hashMap, sized_ptr_t keyPtr, bytes_t *value);
+ChainItem* chainmap_remove_by_hashes_and_uint_value(ChainMap *chainMap, Multi64Hashes keyHashes, uint64_t dataValue);
+ChainItem* chainmap_remove_by_fasthash(ChainMap *chainMap, uint64_t fastHash);
+ChainItem** chainmap_remove_by_many_hashes_and_uint64_values(ChainMap *chainMap, size_t bucketIdx, Multi64Hashes *keyHashes, size_t numKeyHashes, uint64_t_list uint64Values, size_t *outNumFoundChains, size_t **outItemsPerChain);
+ChainItem* chainmap_remove(ChainMap *chainMap, sized_ptr_t keyPtr, bytes_t *value);
 
 // TODO: Remove this splitbuckets junk, do it better.
 // splitbuckets types come from HashMap.h
-Multi64Hashes_SplitBuckets *       chainmap_splitbuckets_create( ChainMap *hashMap, Multi64Hashes *allKeyHashes, size_t numKeyHashes);
+Multi64Hashes_SplitBuckets *       chainmap_splitbuckets_create( ChainMap *chainMap, Multi64Hashes *allKeyHashes, size_t numKeyHashes);
 void                               chainmap_splitbuckets_destroy( Multi64Hashes_SplitBuckets *splitBuckets );
 
-void **               chainmap_splitbuckets_find_derefed_values_by_keyhashes(ChainMap *hashMap, Multi64Hashes_SplitBuckets *splitBuckets, size_t *outNumFoundValues);
+void **               chainmap_splitbuckets_find_derefed_values_by_keyhashes(ChainMap *chainMap, Multi64Hashes_SplitBuckets *splitBuckets, size_t *outNumFoundValues);
 
 #endif
 

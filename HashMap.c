@@ -198,6 +198,13 @@ HashItem *hashitem_create(sized_ptr_t dataPtr)
     // Copy data into the hash item
     memcpy(hashItem->data, SIZED_PTR_AS(dataPtr, void*), dataSizeAligned);
 
+    uint32_t numPaddingBytes;
+
+    numPaddingBytes = dataSizeAligned - dataSize;
+
+    if ( numPaddingBytes > 0 )
+        memset( & hashItem->data[dataSizeAligned - numPaddingBytes], 0x0, numPaddingBytes );
+
     memset(&hashItem->keyHashes, 0x0, sizeof(Multi64Hashes));
 
     hashItem->next = NULL;

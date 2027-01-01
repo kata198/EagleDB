@@ -56,6 +56,8 @@ SPDX-License-Identifier: GPL-2.0-only
 
 #include "eagle_hash.h"
 
+
+
 static void *NULL_PTR_PTR[1] = { NULL };
 
 /* HashMap but instead of buckets full of items with hashes we compare, we have buckets that match each hash */
@@ -109,19 +111,19 @@ ChainMap *chainmap_create(size_t numBuckets)
     return ret;
 }
 
-void chainmap_destroy(ChainMap *hashMap)
+void chainmap_destroy(ChainMap *chainMap)
 {
-    size_t numBuckets = hashMap->numBuckets;
+    size_t numBuckets = chainMap->numBuckets;
 
     for(size_t i=0; i < numBuckets; i++ )
     {
         ChainMap_ChainStart *curHead, *nextHead;
 
-        curHead = hashMap->buckets[i];
+        curHead = chainMap->buckets[i];
 
         while ( curHead )
         {
-            HashItem *curNode, *nextNode;
+            ChainItem *curNode, *nextNode;
 
             curNode = curHead->head;
 
@@ -140,91 +142,253 @@ void chainmap_destroy(ChainMap *hashMap)
     }
 
 
-//    je_free(hashMap->bucketTails);
+//    je_free(chainMap->bucketTails);
 
-    pthread_mutex_destroy(hashMap->mutex);
-    je_free(hashMap->mutex);
+    pthread_mutex_destroy(chainMap->mutex);
+    je_free(chainMap->mutex);
 
-    je_free(hashMap);
+    je_free(chainMap);
 }
 
-void chainmap_destroy_from_ptr(void *hashMapPtr)
+void chainmap_destroy_from_ptr(void *chainMapPtr)
 {
-    ChainMap *hashMap;
+    ChainMap *chainMap;
 
-    hashMap = (ChainMap*) hashMapPtr;
+    chainMap = (ChainMap*) chainMapPtr;
 
-    chainmap_destroy(hashMap);
+    chainmap_destroy(chainMap);
 }
 
-void chainmap_destroy_container_only(ChainMap *hashMap)
+void chainmap_destroy_container_only(ChainMap *chainMap)
 {
-//    je_free(hashMap->bucketTails);
+//    je_free(chainMap->bucketTails);
 
-    je_free(hashMap);
+    je_free(chainMap);
 }
 
+ChainItem *chainitem_create(sized_ptr_t dataPtr)
+{
+    ChainItem *chainItem;
 
-EagleDumpItem *chainmap_dump(ChainMap *hashMap)
+    size_t dataSize;
+    size_t dataSizeAligned;
+
+    dataSize = SIZED_PTR_SIZE(dataPtr);
+    dataSizeAligned = align_size64(dataSize);
+
+
+    chainItem = je_malloc( sizeof(ChainItem) + dataSizeAligned );
+
+    chainItem->dataSize = dataSize;
+    // Copy data into the chain item
+    memcpy(chainItem->data, SIZED_PTR_AS(dataPtr, void*), dataSizeAligned);
+
+    uint32_t numPaddingBytes;
+
+    numPaddingBytes = dataSizeAligned - dataSize;
+
+    if ( numPaddingBytes > 0 )
+        memset( & chainItem->data[dataSizeAligned - numPaddingBytes], 0x0, numPaddingBytes );
+
+    chainItem->next = NULL;
+
+    return chainItem;
+}
+
+void chainitem_destroy(ChainItem *chainItem)
+{
+    je_free(chainItem);
+}
+
+EagleDumpItem *chainitem_dump(ChainItem *chainItem)
+{
+
+    size_t dataSizeAligned;
+    size_t dataSize;
+
+    dataSize = chainItem->dataSize;
+    dataSizeAligned= align_size64(dataSize);
+
+    size_t dumpSize = sizeof(size_t) + // dataSize
+        dataSizeAligned// data
+    ;
+
+    EagleDumpItem *chainItemForDump = je_malloc(EAGLEDUMP_OFFSET_BYTES + dumpSize);
+
+    char *dumpBytesPtr = chainItemForDump->bytes;
+
+
+    memcpy(dumpBytesPtr, &dataSize, sizeof(size_t));
+    dumpBytesPtr += sizeof(size_t);
+
+    memcpy(dumpBytesPtr, chainItem->data, dataSizeAligned);
+    dumpBytesPtr += dataSizeAligned;
+
+    chainItemForDump->numBytes = dumpSize;
+
+    return chainItemForDump;
+}
+
+#ifdef CONVERT_FROM_OLD_FORMAT
+ChainItem *chainitem_load(EagleDumpItem *dumpItem, Multi64Hashes *outHashes)
+#else
+ChainItem *chainitem_load(EagleDumpItem *dumpItem)
+#endif
+{
+    //size_t dumpSize = dumpItem->numBytes;
+    char *dumpItemBytesPtr = dumpItem->bytes;
+
+    size_t dataSize;
+    size_t dataSizeAligned;
+
+    memcpy(&dataSize, dumpItemBytesPtr, sizeof(size_t));
+    dumpItemBytesPtr += sizeof(size_t);
+
+    dataSizeAligned = align_size64(dataSize);
+
+    // Allocate our stored bytes + our skipped bytes
+    ChainItem *chainItem = je_malloc( sizeof(ChainItem) + dataSizeAligned );
+
+    chainItem->next = NULL;
+
+    #ifdef CONVERT_FROM_OLD_FORMAT
+// TODO: CURRENTLY WE READ THE MULTI64 HASHES TO CONVERT FROM OLD DATA
+    memcpy(outHashes, dumpItemBytesPtr, sizeof(Multi64Hashes));
+    dumpItemBytesPtr += sizeof(Multi64Hashes);
+    #endif
+
+    // TODO: Align the memcpy by always allocating and reading 64-bit aligned data
+    chainItem->dataSize = dataSize;
+
+    memcpy(chainItem->data, dumpItemBytesPtr, dataSizeAligned);
+
+    return chainItem;
+}
+
+EagleDumpItem *chainmap_dump(ChainMap *chainMap)
 {
 
     size_t dumpSize = 0;
-    EagleDumpItem *hashMapForDump;
+    EagleDumpItem *chainMapForDump;
 
-    size_t numItems;
-    HashItem **allItems;
+    size_t numChains;
 
-    allItems = chainmap_get_all_items(hashMap, &numItems);
+    ChainMap_ChainStart **allChains;
 
-    EagleDumpItem **hashItemDumps;
+    allChains = chainmap_get_all_chains(chainMap, &numChains);
 
-    hashItemDumps = je_malloc(sizeof(EagleDumpItem *) * numItems);
+    EagleDumpItem ***chainItemDumpsByChain;
+    size_t numChainItemDumps = 0;
+
+    chainItemDumpsByChain = je_malloc(sizeof(EagleDumpItem **) * (numChains + 1 ));
+
+    Multi64Hashes *allChainHashes;
+
+    allChainHashes = je_malloc( sizeof(Multi64Hashes ) * (numChains + 1));
+
+    size_t *numItemsInChains;
+
+    numItemsInChains = je_calloc( numChains + 1, sizeof(size_t));
+
 
     dumpSize += sizeof(size_t); // First element is the number of items
 
-    // load all of our HashItem dumps, and calculate total size needed for our result
-    for ( size_t i=0; i < numItems; i++)
+    // load all of our ChainItem dumps, and calculate total size needed for our result
+    for ( size_t chainNum=0; chainNum < numChains; chainNum++)
     {
-        EagleDumpItem *curHashDump;
+        ChainMap_ChainStart *thisChainStart;
+        size_t numItemsInThisChain;
 
-        curHashDump = hashitem_dump( allItems[i] );
+        thisChainStart = allChains[ chainNum ];
 
-        hashItemDumps[i] = curHashDump;
+        allChainHashes[ chainNum ] = thisChainStart->keyHashes;
 
-        dumpSize += curHashDump->numBytes + sizeof(size_t);
+        numItemsInThisChain = thisChainStart->numItemsInChain;
+        numItemsInChains[ chainNum ] = numItemsInThisChain;
+
+
+        dumpSize += sizeof(Multi64Hashes) + sizeof(size_t); // Hash, then number of elements        
+
+        ChainItem *thisItem;
+
+
+        chainItemDumpsByChain[ chainNum ] = je_malloc( sizeof(EagleDumpItem *) * numItemsInThisChain );
+
+
+        thisItem = thisChainStart->head;
+
+        size_t dumpIdx = 0;
+
+        do
+        {
+            EagleDumpItem *curChainItemDump;
+
+            curChainItemDump = chainitem_dump( thisItem );
+
+            chainItemDumpsByChain [ chainNum ] [  dumpIdx++ ] = curChainItemDump;
+
+            dumpSize += curChainItemDump->numBytes + sizeof(size_t);
+
+            thisItem = thisItem->next;
+
+        }  while ( thisItem != NULL );
+
     }
 
     dumpSize = align_size64(dumpSize);
 
-    hashMapForDump = je_malloc( EAGLEDUMP_OFFSET_BYTES + dumpSize );
-    hashMapForDump->numBytes = dumpSize;
+    chainMapForDump = je_malloc( EAGLEDUMP_OFFSET_BYTES + dumpSize );
+    chainMapForDump->numBytes = dumpSize;
 
-    char *hashMapForDumpBytesPtr = (char*)hashMapForDump->bytes;
+    char *chainMapForDumpBytesPtr = (char*)chainMapForDump->bytes;
 
-    // First entry in our output is the number of items
-    memcpy(hashMapForDumpBytesPtr, &numItems, sizeof(size_t));
-    hashMapForDumpBytesPtr += sizeof(size_t);
+    // First entry in our output is the number of chains
+    memcpy(chainMapForDumpBytesPtr, &numChains, sizeof(size_t));
+    chainMapForDumpBytesPtr += sizeof(size_t);
 
-    // Now, write all of our items
-    for( size_t i=0; i < numItems; i++)
+    // Now, write all of our chains
+    for( size_t chainNum=0; chainNum < numChains; chainNum++)
     {
-        size_t itemDumpSize = hashItemDumps[i]->numBytes;
+        size_t numItemsInThisChain = numItemsInChains[ chainNum];
+        Multi64Hashes hashForThisChain = allChainHashes[ chainNum];
 
-        memcpy(hashMapForDumpBytesPtr, &itemDumpSize, sizeof(size_t));
-        hashMapForDumpBytesPtr += sizeof(size_t);
+        memcpy(chainMapForDumpBytesPtr, &hashForThisChain, sizeof(Multi64Hashes) );
+        chainMapForDumpBytesPtr += sizeof(Multi64Hashes);
 
-        memcpy(hashMapForDumpBytesPtr, hashItemDumps[i]->bytes, itemDumpSize);
-        hashMapForDumpBytesPtr += itemDumpSize;
+        memcpy(chainMapForDumpBytesPtr, &numItemsInThisChain, sizeof(size_t) );
+        chainMapForDumpBytesPtr += sizeof(size_t);
 
-        je_free(hashItemDumps[i]);
+        EagleDumpItem **chainItemDumpsAtThisChain;
+
+        chainItemDumpsAtThisChain = chainItemDumpsByChain[ chainNum];
+
+        for ( size_t chainItemIdx = 0; chainItemIdx < numItemsInThisChain; chainItemIdx++ )
+        {
+            EagleDumpItem *thisChainItemDump;
+
+            thisChainItemDump = chainItemDumpsAtThisChain[ chainItemIdx ];
+
+            size_t itemDumpSize = thisChainItemDump->numBytes;
+
+            memcpy(chainMapForDumpBytesPtr, &itemDumpSize, sizeof(size_t));
+            chainMapForDumpBytesPtr += sizeof(size_t);
+
+            memcpy(chainMapForDumpBytesPtr, thisChainItemDump->bytes, itemDumpSize);
+            chainMapForDumpBytesPtr += itemDumpSize;
+
+            je_free( thisChainItemDump );
+        }
+        je_free( chainItemDumpsAtThisChain);
     }
 
-    je_free(hashItemDumps);
-    je_free(allItems);
+    je_free(chainItemDumpsByChain);
+    je_free(allChainHashes);
+    je_free(numItemsInChains);
+    je_free(allChains);
 
     size_t diffBytes;
 
-    diffBytes = hashMapForDumpBytesPtr - hashMapForDump->bytes;
+    diffBytes = chainMapForDumpBytesPtr - chainMapForDump->bytes;
 
     if ( diffBytes != dumpSize )
     {
@@ -237,13 +401,14 @@ EagleDumpItem *chainmap_dump(ChainMap *hashMap)
 
     }
 
-    //printf("hashMapPtr - bytes = %lu   size=%lu\n", hashMapForDumpBytesPtr - hashMapForDump->bytes, dumpSize);
+    //printf("chainMapPtr - bytes = %lu   size=%lu\n", chainMapForDumpBytesPtr - chainMapForDump->bytes, dumpSize);
 
-    return hashMapForDump;
+    return chainMapForDump;
 }
 
 
-/* take numBuckets as arg when loading so this can be configured and redone on startup */
+#ifdef CONVERT_FROM_OLD_FORMAT
+
 ChainMap *chainmap_load(EagleDumpItem *dumpItem, size_t numBuckets)
 {
     ChainMap *hashMap;
@@ -259,7 +424,7 @@ ChainMap *chainmap_load(EagleDumpItem *dumpItem, size_t numBuckets)
     memcpy(&numItems, dumpItemBytesPtr, sizeof(size_t));
     dumpItemBytesPtr += sizeof(size_t);
 
-    HashItem *curHashItem;
+    ChainItem *curChainItem;
 
     for( size_t i=0; i < numItems; i++ )
     {
@@ -268,15 +433,71 @@ ChainMap *chainmap_load(EagleDumpItem *dumpItem, size_t numBuckets)
         curItemDump = (EagleDumpItem*) dumpItemBytesPtr;
         dumpItemBytesPtr += align_size64(EAGLEDUMP_OFFSET_BYTES + curItemDump->numBytes);
 
-        curHashItem = hashitem_load(curItemDump);
+        Multi64Hashes theseHashes;
+
+        curChainItem = chainitem_load(curItemDump, &theseHashes);
 
         // TODO: Probably should move this into its own loop, and collect all the items in a HashItem ** for cache locality reasons
-        chainmap_insert_item_nolock(hashMap, curHashItem);
+        chainmap_insert_item_nolock(hashMap, curChainItem, theseHashes);
     }
 
 
     return hashMap;
 }
+
+#else
+
+/* take numBuckets as arg when loading so this can be configured and redone on startup */
+ChainMap *chainmap_load(EagleDumpItem *dumpItem, size_t numBuckets)
+{
+    ChainMap *chainMap;
+
+    // Alocate our result
+    chainMap = chainmap_create(numBuckets);
+
+    char *dumpItemBytesPtr = dumpItem->bytes;
+
+    size_t numChains;
+
+    // Extract our number of items
+    memcpy(&numChains, dumpItemBytesPtr, sizeof(size_t));
+    dumpItemBytesPtr += sizeof(size_t);
+
+
+    for( size_t chainNum=0; chainNum < numChains; chainNum++ )
+    {
+
+        Multi64Hashes thisChainHashes;
+        size_t        numItemsInThisChain;
+
+        memcpy( &thisChainHashes, dumpItemBytesPtr, sizeof(Multi64Hashes) );
+        dumpItemBytesPtr += sizeof(Multi64Hashes);
+
+        memcpy( &numItemsInThisChain, dumpItemBytesPtr, sizeof(size_t) );
+        dumpItemBytesPtr += sizeof(size_t);
+
+        EagleDumpItem *curItemDump;
+        ChainItem *curChainItem;
+
+        for ( size_t itemInChainNum=0; itemInChainNum < numItemsInThisChain; itemInChainNum++ )
+        {
+
+            curItemDump = (EagleDumpItem*) dumpItemBytesPtr;
+            dumpItemBytesPtr += align_size64(EAGLEDUMP_OFFSET_BYTES + curItemDump->numBytes);
+
+            curChainItem = chainitem_load(curItemDump);
+
+            // TODO: Probably should move this into its own loop, and collect all the items in a ChainItem ** for cache locality reasons
+            chainmap_insert_item_nolock(chainMap, curChainItem, thisChainHashes);
+        }
+    }
+
+
+    return chainMap;
+}
+
+#endif
+
 
 #if 0 // unused
 ChainMap *chainmap_copy_and_expand_buckets(ChainMap *oldChainMap, size_t newNumBuckets)
@@ -285,7 +506,7 @@ ChainMap *chainmap_copy_and_expand_buckets(ChainMap *oldChainMap, size_t newNumB
 #if 0
     size_t oldNumBuckets = oldChainMap->numBuckets;
 
-    HashItem **oldBuckets = oldChainMap->buckets;
+    ChainItem **oldBuckets = oldChainMap->buckets;
 
     // This will round up newNumBuckets to next pow2
     ChainMap *newChainMap = chainmap_create(newNumBuckets);
@@ -297,8 +518,8 @@ ChainMap *chainmap_copy_and_expand_buckets(ChainMap *oldChainMap, size_t newNumB
 
     for(size_t i=0; i < oldNumBuckets; i++)
     {
-        //HashItem *prevItem = NULL;
-        HashItem *oldItem = oldBuckets[i];
+        //ChainItem *prevItem = NULL;
+        ChainItem *oldItem = oldBuckets[i];
 
     //    // skip empty bucket
      //   if ( oldItem == NULL )
@@ -307,7 +528,7 @@ ChainMap *chainmap_copy_and_expand_buckets(ChainMap *oldChainMap, size_t newNumB
         while ( oldItem != NULL )
 //        for ( ; oldItem != NULL; prevItem = oldItem )
         {
-            HashItem *nextItem;
+            ChainItem *nextItem;
 
             nextItem = oldItem->next;
 
@@ -433,7 +654,7 @@ static ChainMap_ChainStart *chainmap_chainstart_find_match_by_fasthash(ChainMap_
     return NULL;
 }
 
-static ChainMap_ChainStart *chainmap_chainstart_create_from_hashitem( HashItem *thisItem, Multi64Hashes theseHashes )
+static ChainMap_ChainStart *chainmap_chainstart_create_from_chainitem( ChainItem *thisItem, Multi64Hashes theseHashes )
 {
     ChainMap_ChainStart *ret;
 
@@ -449,7 +670,7 @@ static ChainMap_ChainStart *chainmap_chainstart_create_from_hashitem( HashItem *
 
 
 
-inline void chainmap_insert_item(ChainMap *hashMap, HashItem *thisItem)
+inline void chainmap_insert_item(ChainMap *chainMap, ChainItem *thisItem, Multi64Hashes keyHashes)
 {
     size_t numBuckets;
     size_t bucketIdx;
@@ -461,37 +682,33 @@ inline void chainmap_insert_item(ChainMap *hashMap, HashItem *thisItem)
 
     thisItem->next = NULL;
 
-    numBuckets = hashMap->numBuckets;
+    numBuckets = chainMap->numBuckets;
 
-    Multi64Hashes theseHashes;
-
-    theseHashes = thisItem->keyHashes;
-
-    fastHash = thisItem->keyHashes.fastHash;
+    fastHash = keyHashes.fastHash;
 
     bucketIdx = hash_to_bucket_idx(numBuckets, fastHash);
 
     ChainMap_ChainStart *matchedChainStart;
     ChainMap_ChainStart **nextChainStartSlot = NULL;
 
-    pthread_mutex_lock(hashMap->mutex);
+    pthread_mutex_lock(chainMap->mutex);
 
-    bucket = hashMap->buckets[bucketIdx];
+    bucket = chainMap->buckets[bucketIdx];
 
     if ( unlikely(bucket == NULL) )
     {
-        matchedChainStart = chainmap_chainstart_create_from_hashitem( thisItem, theseHashes );
+        matchedChainStart = chainmap_chainstart_create_from_chainitem( thisItem, keyHashes );
 
-        hashMap->buckets[bucketIdx] = matchedChainStart;
+        chainMap->buckets[bucketIdx] = matchedChainStart;
 
     }
     else
     {
-        matchedChainStart = chainmap_chainstart_find_match_for_insert( bucket, theseHashes, &nextChainStartSlot);
+        matchedChainStart = chainmap_chainstart_find_match_for_insert( bucket, keyHashes, &nextChainStartSlot);
 
         if ( likely(matchedChainStart != NULL ))
         {
-            HashItem *prevTail = matchedChainStart->tail;
+            ChainItem *prevTail = matchedChainStart->tail;
 
             prevTail->next = thisItem;
             matchedChainStart->tail = thisItem;
@@ -501,19 +718,19 @@ inline void chainmap_insert_item(ChainMap *hashMap, HashItem *thisItem)
         }
         else
         {
-            matchedChainStart = chainmap_chainstart_create_from_hashitem( thisItem, theseHashes );
+            matchedChainStart = chainmap_chainstart_create_from_chainitem( thisItem, keyHashes );
 
             *nextChainStartSlot = matchedChainStart;
 
         }
     }
-    hashMap->totalNumItems += 1;
+    chainMap->totalNumItems += 1;
 
-    pthread_mutex_unlock(hashMap->mutex);
+    pthread_mutex_unlock(chainMap->mutex);
 
 }
 
-inline void chainmap_insert_item_nolock(ChainMap *hashMap, HashItem *thisItem)
+inline void chainmap_insert_item_nolock(ChainMap *chainMap, ChainItem *thisItem, Multi64Hashes keyHashes)
 {
     size_t numBuckets;
     size_t bucketIdx;
@@ -524,35 +741,31 @@ inline void chainmap_insert_item_nolock(ChainMap *hashMap, HashItem *thisItem)
 
     thisItem->next = NULL;
 
-    numBuckets = hashMap->numBuckets;
+    numBuckets = chainMap->numBuckets;
 
-    Multi64Hashes theseHashes;
-
-    theseHashes = thisItem->keyHashes;
-
-    fastHash = thisItem->keyHashes.fastHash;
+    fastHash = keyHashes.fastHash;
 
     bucketIdx = hash_to_bucket_idx(numBuckets, fastHash);
 
     ChainMap_ChainStart *matchedChainStart;
     ChainMap_ChainStart **nextChainStartSlot = NULL;
 
-    bucket = hashMap->buckets[bucketIdx];
+    bucket = chainMap->buckets[bucketIdx];
 
     if ( unlikely(bucket == NULL) )
     {
-        matchedChainStart = chainmap_chainstart_create_from_hashitem( thisItem, theseHashes );
+        matchedChainStart = chainmap_chainstart_create_from_chainitem( thisItem, keyHashes );
 
-        hashMap->buckets[bucketIdx] = matchedChainStart;
+        chainMap->buckets[bucketIdx] = matchedChainStart;
 
     }
     else
     {
-        matchedChainStart = chainmap_chainstart_find_match_for_insert( bucket, theseHashes, &nextChainStartSlot);
+        matchedChainStart = chainmap_chainstart_find_match_for_insert( bucket, keyHashes, &nextChainStartSlot);
 
         if ( likely(matchedChainStart != NULL ))
         {
-            HashItem *prevTail = matchedChainStart->tail;
+            ChainItem *prevTail = matchedChainStart->tail;
 
             prevTail->next = thisItem;
             matchedChainStart->tail = thisItem;
@@ -561,20 +774,20 @@ inline void chainmap_insert_item_nolock(ChainMap *hashMap, HashItem *thisItem)
         }
         else
         {
-            matchedChainStart = chainmap_chainstart_create_from_hashitem( thisItem, theseHashes );
+            matchedChainStart = chainmap_chainstart_create_from_chainitem( thisItem, keyHashes );
 
             *nextChainStartSlot = matchedChainStart;
         }
     }
 
-    hashMap->totalNumItems += 1;
+    chainMap->totalNumItems += 1;
 
 }
 
 #if 0 //unused
-HashItem *chainmap_insert(ChainMap *hashMap, sized_ptr_t keyPtr, sized_ptr_t dataPtr)
+ChainItem *chainmap_insert(ChainMap *chainMap, sized_ptr_t keyPtr, sized_ptr_t dataPtr)
 {
-    HashItem *thisItem;
+    ChainItem *thisItem;
 
     thisItem = hashitem_create(dataPtr);
     if ( unlikely( SIZED_PTR_IS_NULL(keyPtr) ) )
@@ -590,14 +803,14 @@ HashItem *chainmap_insert(ChainMap *hashMap, sized_ptr_t keyPtr, sized_ptr_t dat
 
     // Data hashes are created in hashitem_create
 
-    chainmap_insert_item(hashMap, thisItem);
+    chainmap_insert_item(chainMap, thisItem);
 
 
     return thisItem;
 }
 #endif
 
-HashItem* chainmap_remove_by_hashes_and_uint_value(ChainMap *hashMap, Multi64Hashes keyHashes, uint64_t dataValue)
+ChainItem* chainmap_remove_by_hashes_and_uint_value(ChainMap *chainMap, Multi64Hashes keyHashes, uint64_t dataValue)
 {
     size_t numBuckets;
     size_t bucketIdx;
@@ -607,26 +820,26 @@ HashItem* chainmap_remove_by_hashes_and_uint_value(ChainMap *hashMap, Multi64Has
 
     uint64_t fastHash;
 
-    numBuckets = hashMap->numBuckets;
+    numBuckets = chainMap->numBuckets;
 
     fastHash = keyHashes.fastHash;
 
     bucketIdx = hash_to_bucket_idx(numBuckets, fastHash);
 
-    pthread_mutex_lock(hashMap->mutex);
+    pthread_mutex_lock(chainMap->mutex);
 
-    chainStart = hashMap->buckets[bucketIdx];
+    chainStart = chainMap->buckets[bucketIdx];
 
     chainStart = chainmap_chainstart_find_match_for_remove(chainStart, keyHashes, &prevChainStart);
 
     if ( ! chainStart )
     {
-        pthread_mutex_unlock(hashMap->mutex);
+        pthread_mutex_unlock(chainMap->mutex);
         return NULL;
     }
 
-    HashItem *prevBucketItem = NULL;
-    HashItem *curBucketItem;
+    ChainItem *prevBucketItem = NULL;
+    ChainItem *curBucketItem;
 
     for( curBucketItem = chainStart->head; curBucketItem != NULL; prevBucketItem = curBucketItem , curBucketItem = curBucketItem->next )
     {
@@ -643,7 +856,7 @@ HashItem* chainmap_remove_by_hashes_and_uint_value(ChainMap *hashMap, Multi64Has
 
     if ( unlikely(curBucketItem == NULL ) )
     {
-        pthread_mutex_unlock( hashMap->mutex);
+        pthread_mutex_unlock( chainMap->mutex);
         return NULL;
     }
 
@@ -660,14 +873,14 @@ HashItem* chainmap_remove_by_hashes_and_uint_value(ChainMap *hashMap, Multi64Has
             chainStart->tail = prevBucketItem;
 
         chainStart->numItemsInChain -= 1;
-        hashMap->totalNumItems -= 1;
+        chainMap->totalNumItems -= 1;
 
     }
     else
     {
         // Start the bucket at the next node, or null
 
-        HashItem *newHead;
+        ChainItem *newHead;
 
         newHead = curBucketItem->next;
 
@@ -688,7 +901,7 @@ HashItem* chainmap_remove_by_hashes_and_uint_value(ChainMap *hashMap, Multi64Has
             if ( prevChainStart == NULL )
             {
                 // We are removing the head of the buckets
-                hashMap->buckets[ bucketIdx ] = chainStart->next;
+                chainMap->buckets[ bucketIdx ] = chainStart->next;
             }
             else
             {
@@ -698,25 +911,25 @@ HashItem* chainmap_remove_by_hashes_and_uint_value(ChainMap *hashMap, Multi64Has
       /*      if ( prevChainStart == NULL )
             {
                 // We are removing the head of the buckets
-                hashMap->buckets[ bucketIdx ] = chainStart->next;
+                chainMap->buckets[ bucketIdx ] = chainStart->next;
             }
 */
 
 
         }
 
-        hashMap->totalNumItems -= 1;
+        chainMap->totalNumItems -= 1;
     }
 
     //curBucketItem->next = NULL;
-    pthread_mutex_unlock( hashMap->mutex);
+    pthread_mutex_unlock( chainMap->mutex);
 
     return curBucketItem;
 
 }
 
 #if 0 //unused
-HashItem* chainmap_remove_by_fasthash(ChainMap *hashMap, uint64_t fastHash)
+ChainItem* chainmap_remove_by_fasthash(ChainMap *chainMap, uint64_t fastHash)
 {
     size_t numBuckets;
     size_t bucketIdx;
@@ -724,24 +937,24 @@ HashItem* chainmap_remove_by_fasthash(ChainMap *hashMap, uint64_t fastHash)
     ChainMap_ChainStart *chainStart;
     ChainMap_ChainStart *prevChainStart;
 
-    numBuckets = hashMap->numBuckets;
+    numBuckets = chainMap->numBuckets;
 
     bucketIdx = hash_to_bucket_idx(numBuckets, fastHash);
 
-    pthread_mutex_lock(hashMap->mutex);
+    pthread_mutex_lock(chainMap->mutex);
 
-    chainStart = hashMap->buckets[bucketIdx];
+    chainStart = chainMap->buckets[bucketIdx];
 
     chainStart = chainmap_chainstart_find_match_for_remove_by_fasthash(chainStart, fastHash, &prevChainStart);
 
     if ( ! chainStart )
     {
-        pthread_mutex_unlock(hashMap->mutex);
+        pthread_mutex_unlock(chainMap->mutex);
         return NULL;
     }
 
-    HashItem *prevBucketItem = NULL;
-    HashItem *curBucketItem;
+    ChainItem *prevBucketItem = NULL;
+    ChainItem *curBucketItem;
 
     for( curBucketItem = chainStart->head; curBucketItem != NULL; prevBucketItem = curBucketItem , curBucketItem = curBucketItem->next )
     {
@@ -755,7 +968,7 @@ HashItem* chainmap_remove_by_fasthash(ChainMap *hashMap, uint64_t fastHash)
 
     if ( unlikely(curBucketItem == NULL ) )
     {
-        pthread_mutex_unlock( hashMap->mutex);
+        pthread_mutex_unlock( chainMap->mutex);
         return NULL;
     }
 
@@ -772,13 +985,13 @@ HashItem* chainmap_remove_by_fasthash(ChainMap *hashMap, uint64_t fastHash)
             chainStart->tail = prevBucketItem;
 
         chainStart->numItemsInChain -= 1;
-        hashMap->totalNumItems -= 1;
+        chainMap->totalNumItems -= 1;
     }
     else
     {
         // Start the chainStart at the next node, or null
 
-        HashItem *newHead;
+        ChainItem *newHead;
 
         newHead = curBucketItem->next;
 
@@ -798,18 +1011,18 @@ HashItem* chainmap_remove_by_fasthash(ChainMap *hashMap, uint64_t fastHash)
             if ( prevChainStart == NULL )
             {
                 // We are removing the head of the buckets
-                hashMap->buckets[ bucketIdx ] = chainStart->next;
+                chainMap->buckets[ bucketIdx ] = chainStart->next;
             }
 
 
         }
 
         chainStart->numItemsInChain -= 1;
-        hashMap->totalNumItems -= 1;
+        chainMap->totalNumItems -= 1;
     }
 
     //curBucketItem->next = NULL;
-    pthread_mutex_unlock( hashMap->mutex);
+    pthread_mutex_unlock( chainMap->mutex);
 
     return curBucketItem;
 
@@ -817,38 +1030,38 @@ HashItem* chainmap_remove_by_fasthash(ChainMap *hashMap, uint64_t fastHash)
 #endif
 
 // TODO: This shape is now wrong with ChainMap additions, needs to be refactored at the source
-HashItem** chainmap_remove_by_many_hashes_and_uint64_values(ChainMap *hashMap, size_t bucketIdx, Multi64Hashes *keyHashes, size_t numKeyHashes, uint64_t_list uint64Values, size_t *outNumFoundChains, size_t **outItemsPerChain)
+ChainItem** chainmap_remove_by_many_hashes_and_uint64_values(ChainMap *chainMap, size_t bucketIdx, Multi64Hashes *keyHashes, size_t numKeyHashes, uint64_t_list uint64Values, size_t *outNumFoundChains, size_t **outItemsPerChain)
 {
     ChainMap_ChainStart *headBucket;
 
     *outNumFoundChains = 0;
 
-    pthread_mutex_lock( hashMap->mutex );
+    pthread_mutex_lock( chainMap->mutex );
 
-    headBucket = hashMap->buckets[bucketIdx];
+    headBucket = chainMap->buckets[bucketIdx];
 
     if ( headBucket == NULL )
     {
         fprintf(stderr, "ERROR: TRIED TO REMOVE A NULL BUCKET\n");
-        pthread_mutex_unlock( hashMap->mutex);
+        pthread_mutex_unlock( chainMap->mutex);
         return NULL;
     }
 
 
-    HashItem *deleteChainStart = NULL;
-    HashItem *deleteChainPrev  = NULL;
+    ChainItem *deleteChainStart = NULL;
+    ChainItem *deleteChainPrev  = NULL;
 
-    HashItem *prevBucketItem = NULL;
-    HashItem *curBucketItem;
+    ChainItem *prevBucketItem = NULL;
+    ChainItem *curBucketItem;
 
     size_t numFoundChains = 0;
     size_t foundChainsSize = 8;
 
     size_t *itemsPerChain;
 
-    HashItem **foundChains;
+    ChainItem **foundChains;
 
-    foundChains = je_malloc( sizeof(HashItem*) * foundChainsSize );
+    foundChains = je_malloc( sizeof(ChainItem*) * foundChainsSize );
 
     itemsPerChain = je_malloc( sizeof(size_t) * foundChainsSize );
 
@@ -928,7 +1141,7 @@ HashItem** chainmap_remove_by_many_hashes_and_uint64_values(ChainMap *hashMap, s
                 {
                     foundChainsSize <<= 1;
                     itemsPerChain = je_realloc( itemsPerChain, sizeof(size_t) * foundChainsSize);
-                    foundChains = je_realloc( foundChains, sizeof(HashItem*) * foundChainsSize);
+                    foundChains = je_realloc( foundChains, sizeof(ChainItem*) * foundChainsSize);
                 }
 
 
@@ -940,7 +1153,7 @@ HashItem** chainmap_remove_by_many_hashes_and_uint64_values(ChainMap *hashMap, s
                 deleteChainStart = deleteChainPrev = NULL;
 
                 curChainStart->numItemsInChain -= numItemsInThisDeleteChain;
-                hashMap->totalNumItems -= numItemsInThisDeleteChain;
+                chainMap->totalNumItems -= numItemsInThisDeleteChain;
 
                 numItemsInThisDeleteChain = 0;
 
@@ -957,7 +1170,7 @@ HashItem** chainmap_remove_by_many_hashes_and_uint64_values(ChainMap *hashMap, s
             {
                 // We have removed the entire bucket's chain start
 
-                if ( likely(curChainStart != hashMap->buckets[bucketIdx] ) )
+                if ( likely(curChainStart != chainMap->buckets[bucketIdx] ) )
                 {
                     // We are not the head, so just unlink this chain start
                     lastValidPrevChainStart->next = curChainStart->next;
@@ -979,7 +1192,7 @@ HashItem** chainmap_remove_by_many_hashes_and_uint64_values(ChainMap *hashMap, s
 
                     newHead = curChainStart->next;
 
-                    hashMap->buckets[ bucketIdx ] = newHead;
+                    chainMap->buckets[ bucketIdx ] = newHead;
 
                     je_free( curChainStart );
 
@@ -1003,7 +1216,7 @@ HashItem** chainmap_remove_by_many_hashes_and_uint64_values(ChainMap *hashMap, s
             {
                 foundChainsSize += 1;
                 itemsPerChain = je_realloc( itemsPerChain, sizeof(size_t) * foundChainsSize);
-                foundChains = je_realloc( foundChains, sizeof(HashItem*) * foundChainsSize);
+                foundChains = je_realloc( foundChains, sizeof(ChainItem*) * foundChainsSize);
             }
 
             itemsPerChain[numFoundChains] = numItemsInThisDeleteChain;
@@ -1016,7 +1229,7 @@ HashItem** chainmap_remove_by_many_hashes_and_uint64_values(ChainMap *hashMap, s
                 curChainStart = curChainStart->next;
             }
 
-            hashMap->totalNumItems -= numItemsInThisDeleteChain;
+            chainMap->totalNumItems -= numItemsInThisDeleteChain;
             numItemsInThisDeleteChain = 0; // for clarity
         }
         else
@@ -1032,7 +1245,7 @@ HashItem** chainmap_remove_by_many_hashes_and_uint64_values(ChainMap *hashMap, s
     *outNumFoundChains = numFoundChains;
     *outItemsPerChain = itemsPerChain;
 
-    pthread_mutex_unlock( hashMap->mutex);
+    pthread_mutex_unlock( chainMap->mutex);
 
     if ( unlikely(numFoundChains == 0 ))
     {
@@ -1041,7 +1254,7 @@ HashItem** chainmap_remove_by_many_hashes_and_uint64_values(ChainMap *hashMap, s
         return NULL;
     }
 
-    foundChains = je_realloc(foundChains, sizeof(HashItem *) * numFoundChains );
+    foundChains = je_realloc(foundChains, sizeof(ChainItem *) * numFoundChains );
 
 
     return foundChains;
@@ -1049,18 +1262,18 @@ HashItem** chainmap_remove_by_many_hashes_and_uint64_values(ChainMap *hashMap, s
 }
 
 #if 0 //unused
-HashItem* chainmap_remove(ChainMap *hashMap, sized_ptr_t keyPtr, bytes_t *dataPtr)
+ChainItem* chainmap_remove(ChainMap *chainMap, sized_ptr_t keyPtr, bytes_t *dataPtr)
 {
     Multi64Hashes keyHashes;
 
     calculate_multi_hashes(keyPtr, &keyHashes);
 
-    return chainmap_remove_by_hashes_and_value(hashMap, keyHashes, dataPtr);
+    return chainmap_remove_by_hashes_and_value(chainMap, keyHashes, dataPtr);
 }
 #endif
 
 #if 0 //unused
-HashItem *chainmap_find_item_by_key(ChainMap *hashMap, sized_ptr_t keyPtr)
+ChainItem *chainmap_find_item_by_key(ChainMap *chainMap, sized_ptr_t keyPtr)
 {
     size_t numBuckets;
     size_t bucketIdx;
@@ -1071,7 +1284,7 @@ HashItem *chainmap_find_item_by_key(ChainMap *hashMap, sized_ptr_t keyPtr)
     calculate_multi_hashes( keyPtr, &keyHashes);
     fastHashValue = keyHashes.fastHash;
 
-    numBuckets = hashMap->numBuckets;
+    numBuckets = chainMap->numBuckets;
 
     //printf("fastHash for %s is %lu\n", data, fastHashValue);
 
@@ -1081,7 +1294,7 @@ HashItem *chainmap_find_item_by_key(ChainMap *hashMap, sized_ptr_t keyPtr)
 
     ChainMap_ChainStart *bucket;
 
-    bucket = hashMap->buckets[ bucketIdx ];
+    bucket = chainMap->buckets[ bucketIdx ];
 
     bucket = chainmap_chainstart_find_match( bucket, keyHashes );
 
@@ -1092,7 +1305,7 @@ HashItem *chainmap_find_item_by_key(ChainMap *hashMap, sized_ptr_t keyPtr)
 
 }
 
-HashItem *chainmap_find_item_by_keyhashes(ChainMap *hashMap, Multi64Hashes keyHashes)
+ChainItem *chainmap_find_item_by_keyhashes(ChainMap *chainMap, Multi64Hashes keyHashes)
 {
     size_t numBuckets;
     size_t bucketIdx;
@@ -1100,7 +1313,7 @@ HashItem *chainmap_find_item_by_keyhashes(ChainMap *hashMap, Multi64Hashes keyHa
 
     fastHashValue = keyHashes.fastHash;
 
-    numBuckets = hashMap->numBuckets;
+    numBuckets = chainMap->numBuckets;
 
     //printf("fastHash for %s is %lu\n", data, fastHashValue);
 
@@ -1110,7 +1323,7 @@ HashItem *chainmap_find_item_by_keyhashes(ChainMap *hashMap, Multi64Hashes keyHa
 
     ChainMap_ChainStart *chainStart;
 
-    chainStart = hashMap->buckets[ bucketIdx ];
+    chainStart = chainMap->buckets[ bucketIdx ];
 
     chainStart = chainmap_chainstart_find_match(chainStart, keyHashes);
 
@@ -1122,12 +1335,12 @@ HashItem *chainmap_find_item_by_keyhashes(ChainMap *hashMap, Multi64Hashes keyHa
 
 }
 
-HashItem *chainmap_find_item_by_fast_hash(ChainMap *hashMap, uint64_t fastHashValue)
+ChainItem *chainmap_find_item_by_fast_hash(ChainMap *chainMap, uint64_t fastHashValue)
 {
     size_t numBuckets;
     size_t bucketIdx;
 
-    numBuckets = hashMap->numBuckets;
+    numBuckets = chainMap->numBuckets;
 
     //printf("fastHash for %s is %lu\n", data, fastHashValue);
 
@@ -1137,7 +1350,7 @@ HashItem *chainmap_find_item_by_fast_hash(ChainMap *hashMap, uint64_t fastHashVa
 
     ChainMap_ChainStart *chainStart;
 
-    chainStart = hashMap->buckets[ bucketIdx ];
+    chainStart = chainMap->buckets[ bucketIdx ];
 
     chainStart = chainmap_chainstart_find_match_by_fasthash( chainStart, fastHashValue );
 
@@ -1148,7 +1361,7 @@ HashItem *chainmap_find_item_by_fast_hash(ChainMap *hashMap, uint64_t fastHashVa
 }
 
 
-void *chainmap_find_value_by_key(ChainMap *hashMap, sized_ptr_t keyPtr)
+void *chainmap_find_value_by_key(ChainMap *chainMap, sized_ptr_t keyPtr)
 {
     size_t numBuckets;
     size_t bucketIdx;
@@ -1159,7 +1372,7 @@ void *chainmap_find_value_by_key(ChainMap *hashMap, sized_ptr_t keyPtr)
     calculate_multi_hashes(keyPtr, &keyHashes);
     fastHashValue = keyHashes.fastHash;
 
-    numBuckets = hashMap->numBuckets;
+    numBuckets = chainMap->numBuckets;
 
     //printf("fastHash for %s is %lu\n", data, fastHashValue);
 
@@ -1169,14 +1382,14 @@ void *chainmap_find_value_by_key(ChainMap *hashMap, sized_ptr_t keyPtr)
 
     ChainMap_ChainStart *chainStart;
 
-    chainStart = hashMap->buckets[ bucketIdx ];
+    chainStart = chainMap->buckets[ bucketIdx ];
 
     chainStart = chainmap_chainstart_find_match( chainStart, keyHashes );
 
     if ( unlikely(chainStart == NULL ) )
         return NULL;
 
-    HashItem *curBucketItem;
+    ChainItem *curBucketItem;
 
     curBucketItem = chainStart->head;
 
@@ -1185,12 +1398,12 @@ void *chainmap_find_value_by_key(ChainMap *hashMap, sized_ptr_t keyPtr)
 }
 
 
-void *chainmap_find_value_by_fast_hash(ChainMap *hashMap, uint64_t fastHashValue)
+void *chainmap_find_value_by_fast_hash(ChainMap *chainMap, uint64_t fastHashValue)
 {
     size_t numBuckets;
     size_t bucketIdx;
 
-    numBuckets = hashMap->numBuckets;
+    numBuckets = chainMap->numBuckets;
 
     //printf("fastHash for %s is %lu\n", data, fastHashValue);
 
@@ -1200,7 +1413,7 @@ void *chainmap_find_value_by_fast_hash(ChainMap *hashMap, uint64_t fastHashValue
 
     ChainMap_ChainStart *chainStart;
 
-    chainStart = hashMap->buckets[ bucketIdx ];
+    chainStart = chainMap->buckets[ bucketIdx ];
 
     if ( unlikely(chainStart == NULL ) )
         return NULL;
@@ -1221,7 +1434,7 @@ typedef struct
     void *value;
 } KeyValue;
 
-void **chainmap_find_values_by_key(ChainMap *hashMap, sized_ptr_t keyPtr, size_t *outNumFoundValues)
+void **chainmap_find_values_by_key(ChainMap *chainMap, sized_ptr_t keyPtr, size_t *outNumFoundValues)
 {
     size_t numBuckets;
     size_t bucketIdx;
@@ -1235,13 +1448,13 @@ void **chainmap_find_values_by_key(ChainMap *hashMap, sized_ptr_t keyPtr, size_t
     calculate_multi_hashes(keyPtr, &keyHashes);
     fastHashValue = keyHashes.fastHash;
 
-    numBuckets = hashMap->numBuckets;
+    numBuckets = chainMap->numBuckets;
 
     bucketIdx = hash_to_bucket_idx(numBuckets, fastHashValue);
 
     ChainMap_ChainStart *chainStart;
 
-    chainStart = hashMap->buckets[ bucketIdx ];
+    chainStart = chainMap->buckets[ bucketIdx ];
     chainStart = chainmap_chainstart_find_match( chainStart, keyHashes );
 
     if ( unlikely( chainStart == NULL ) )
@@ -1252,7 +1465,7 @@ void **chainmap_find_values_by_key(ChainMap *hashMap, sized_ptr_t keyPtr, size_t
 
     foundValues = je_malloc( sizeof(void*) * chainStart->numItemsInChain );
 
-    HashItem *curBucketItem;
+    ChainItem *curBucketItem;
 
     for( curBucketItem = chainStart->head; curBucketItem != NULL; curBucketItem = curBucketItem->next )
     {
@@ -1265,7 +1478,7 @@ void **chainmap_find_values_by_key(ChainMap *hashMap, sized_ptr_t keyPtr, size_t
 }
 #endif
 
-void **chainmap_find_derefed_values_by_key(ChainMap *hashMap, sized_ptr_t keyPtr, size_t *outNumFoundValues)
+void **chainmap_find_derefed_values_by_key(ChainMap *chainMap, sized_ptr_t keyPtr, size_t *outNumFoundValues)
 {
     size_t numBuckets;
     size_t bucketIdx;
@@ -1279,13 +1492,13 @@ void **chainmap_find_derefed_values_by_key(ChainMap *hashMap, sized_ptr_t keyPtr
     calculate_multi_hashes(keyPtr, &keyHashes);
     fastHashValue = keyHashes.fastHash;
 
-    numBuckets = hashMap->numBuckets;
+    numBuckets = chainMap->numBuckets;
 
     bucketIdx = hash_to_bucket_idx(numBuckets, fastHashValue);
 
     ChainMap_ChainStart *chainStart;
 
-    chainStart = hashMap->buckets[ bucketIdx ];
+    chainStart = chainMap->buckets[ bucketIdx ];
     chainStart = chainmap_chainstart_find_match( chainStart, keyHashes );
 
     if ( unlikely( chainStart == NULL ) )
@@ -1297,14 +1510,14 @@ void **chainmap_find_derefed_values_by_key(ChainMap *hashMap, sized_ptr_t keyPtr
     // Only collect up to the number of records when we started this chain. If there are inserts, ignore them.
     size_t numRemaining = chainStart->numItemsInChain;
 
-    HashItem *curBucketItem;
+    ChainItem *curBucketItem;
 
     curBucketItem = chainStart->head;
 
     if ( unlikely( curBucketItem == NULL ) )
     {
         // Chain removed during query, try again
-        return chainmap_find_derefed_values_by_keyhashes( hashMap, keyHashes, outNumFoundValues );
+        return chainmap_find_derefed_values_by_keyhashes( chainMap, keyHashes, outNumFoundValues );
     }
 
     foundValues = je_malloc( sizeof(void*) * numRemaining );
@@ -1321,7 +1534,7 @@ void **chainmap_find_derefed_values_by_key(ChainMap *hashMap, sized_ptr_t keyPtr
 }
 
 
-void **chainmap_find_derefed_values_by_keyhashes(ChainMap *hashMap, Multi64Hashes keyHashes, size_t *outNumFoundValues)
+void **chainmap_find_derefed_values_by_keyhashes(ChainMap *chainMap, Multi64Hashes keyHashes, size_t *outNumFoundValues)
 {
     size_t numBuckets;
     size_t bucketIdx;
@@ -1332,13 +1545,13 @@ void **chainmap_find_derefed_values_by_keyhashes(ChainMap *hashMap, Multi64Hashe
 
     fastHashValue = keyHashes.fastHash;
 
-    numBuckets = hashMap->numBuckets;
+    numBuckets = chainMap->numBuckets;
 
     bucketIdx = hash_to_bucket_idx(numBuckets, fastHashValue);
 
     ChainMap_ChainStart *chainStart;
 
-    chainStart = hashMap->buckets[ bucketIdx ];
+    chainStart = chainMap->buckets[ bucketIdx ];
     chainStart = chainmap_chainstart_find_match( chainStart, keyHashes );
 
     if ( unlikely( chainStart == NULL ) )
@@ -1351,14 +1564,14 @@ void **chainmap_find_derefed_values_by_keyhashes(ChainMap *hashMap, Multi64Hashe
 
     foundValues = je_malloc( sizeof(void*) * numRemaining );
 
-    HashItem *curBucketItem;
+    ChainItem *curBucketItem;
 
     curBucketItem = chainStart->head;
 
     if ( unlikely(curBucketItem == NULL ) )
     {
         // Chain removed during query, try again
-        return chainmap_find_derefed_values_by_keyhashes( hashMap, keyHashes, outNumFoundValues );
+        return chainmap_find_derefed_values_by_keyhashes( chainMap, keyHashes, outNumFoundValues );
     }
 
     for( ; numRemaining > 0 && curBucketItem != NULL; curBucketItem = curBucketItem->next , numRemaining-- )
@@ -1371,7 +1584,7 @@ void **chainmap_find_derefed_values_by_keyhashes(ChainMap *hashMap, Multi64Hashe
     return foundValues;
 }
 
-void **chainmap_find_values_by_keyhashes(ChainMap *hashMap, Multi64Hashes keyHashes, size_t *outNumFoundValues)
+void **chainmap_find_values_by_keyhashes(ChainMap *chainMap, Multi64Hashes keyHashes, size_t *outNumFoundValues)
 {
     size_t numBuckets;
     size_t bucketIdx;
@@ -1382,13 +1595,13 @@ void **chainmap_find_values_by_keyhashes(ChainMap *hashMap, Multi64Hashes keyHas
 
     fastHashValue = keyHashes.fastHash;
 
-    numBuckets = hashMap->numBuckets;
+    numBuckets = chainMap->numBuckets;
 
     bucketIdx = hash_to_bucket_idx(numBuckets, fastHashValue);
 
     ChainMap_ChainStart *chainStart;
 
-    chainStart = hashMap->buckets[ bucketIdx ];
+    chainStart = chainMap->buckets[ bucketIdx ];
     chainStart = chainmap_chainstart_find_match( chainStart, keyHashes );
 
     if ( unlikely( chainStart == NULL ) )
@@ -1399,7 +1612,7 @@ void **chainmap_find_values_by_keyhashes(ChainMap *hashMap, Multi64Hashes keyHas
 
     foundValues = je_malloc( sizeof(void*) * chainStart->numItemsInChain );
 
-    HashItem *curBucketItem;
+    ChainItem *curBucketItem;
 
     for( curBucketItem = chainStart->head; curBucketItem != NULL; curBucketItem = curBucketItem->next )
     {
@@ -1411,12 +1624,12 @@ void **chainmap_find_values_by_keyhashes(ChainMap *hashMap, Multi64Hashes keyHas
     return foundValues;
 }
 
-HashItem **chainmap_get_all_items(ChainMap *hashMap, size_t *outNumItems)
+ChainItem **chainmap_get_all_items(ChainMap *chainMap, size_t *outNumItems)
 {
-    size_t maxItems = hashMap->totalNumItems;
+    size_t maxItems = chainMap->totalNumItems;
     size_t numItems = 0;
 
-    HashItem **ret;
+    ChainItem **ret;
 
     *outNumItems = maxItems;
 
@@ -1425,16 +1638,16 @@ HashItem **chainmap_get_all_items(ChainMap *hashMap, size_t *outNumItems)
         return NULL;
     }
 
-    ret = je_malloc( sizeof(HashItem*) * maxItems);
+    ret = je_malloc( sizeof(ChainItem*) * maxItems);
 
 
-    for(size_t i=0; i < hashMap->numBuckets; i++)
+    for(size_t i=0; i < chainMap->numBuckets; i++)
     {
-        ChainMap_ChainStart *thisChainStart = hashMap->buckets[i];
+        ChainMap_ChainStart *thisChainStart = chainMap->buckets[i];
 
         while ( thisChainStart != NULL )
         {
-            HashItem *curItemInChain;
+            ChainItem *curItemInChain;
 
             for( curItemInChain = thisChainStart->head; curItemInChain; curItemInChain = curItemInChain->next )
             {
@@ -1455,10 +1668,59 @@ HashItem **chainmap_get_all_items(ChainMap *hashMap, size_t *outNumItems)
     return ret;
 }
 
-#if 0 //unused
-void **chainmap_get_all_values(ChainMap *hashMap, size_t *outNumItems)
+ChainMap_ChainStart **chainmap_get_all_chains(ChainMap *chainMap, size_t *outNumItems)
 {
-    size_t maxItems = hashMap->totalNumItems;
+    size_t maxItems = chainMap->totalNumItems / 4;
+    size_t numItems = 0;
+
+    ChainMap_ChainStart **ret;
+
+    *outNumItems = maxItems;
+
+    if ( unlikely(maxItems == 0 ) )
+    {
+        return NULL;
+    }
+
+    ret = je_malloc( sizeof(ChainMap_ChainStart*) * maxItems);
+
+
+    for(size_t i=0; i < chainMap->numBuckets; i++)
+    {
+        ChainMap_ChainStart *thisChainStart = chainMap->buckets[i];
+
+        while ( thisChainStart != NULL )
+        {
+            if ( numItems + 1 > maxItems )
+            {
+                maxItems <<= 1;
+                ret = je_realloc(ret, sizeof(ChainMap_ChainStart*) * maxItems );
+            }
+            ret[ numItems++ ] = thisChainStart;
+
+            thisChainStart = thisChainStart->next;
+        }
+    }
+
+    *outNumItems = numItems;
+
+    ret = je_realloc(ret, sizeof(ChainMap_ChainStart*) * numItems );
+
+
+/*
+    if ( numItems != maxItems )
+    {
+        fprintf(stderr, "Size mismatch on chainmap_get_all_items! Expected %lu but only found %lu !\n", maxItems, numItems );
+    }
+*/
+
+    return ret;
+}
+
+#if 0 //unused
+void **chainmap_get_all_values(ChainMap *chainMap, size_t *outNumItems)
+{
+    size_t maxItems = chainMap->totalNumItems;
     size_t numItems = 0;
 
     void **ret;
@@ -1473,13 +1735,13 @@ void **chainmap_get_all_values(ChainMap *hashMap, size_t *outNumItems)
     ret = je_malloc( sizeof(void*) * maxItems);
 
 
-    for(size_t i=0; i < hashMap->numBuckets; i++)
+    for(size_t i=0; i < chainMap->numBuckets; i++)
     {
-        ChainMap_ChainStart *thisChainStart = hashMap->buckets[i];
+        ChainMap_ChainStart *thisChainStart = chainMap->buckets[i];
 
         while ( thisChainStart != NULL )
         {
-            HashItem *curItemInChain;
+            ChainItem *curItemInChain;
 
             for( curItemInChain = thisChainStart->head; curItemInChain; curItemInChain = curItemInChain->next )
             {
@@ -1499,9 +1761,9 @@ void **chainmap_get_all_values(ChainMap *hashMap, size_t *outNumItems)
 }
 #endif
 
-void *chainmap_get_all_derefed_values(ChainMap *hashMap, size_t *outNumItems)
+void *chainmap_get_all_derefed_values(ChainMap *chainMap, size_t *outNumItems)
 {
-    size_t maxItems = hashMap->totalNumItems;
+    size_t maxItems = chainMap->totalNumItems;
     size_t numItems = 0;
 
     void **ret;
@@ -1516,13 +1778,13 @@ void *chainmap_get_all_derefed_values(ChainMap *hashMap, size_t *outNumItems)
     ret = je_malloc( sizeof(void*) * maxItems);
 
 
-    for(size_t i=0; i < hashMap->numBuckets; i++)
+    for(size_t i=0; i < chainMap->numBuckets; i++)
     {
-        ChainMap_ChainStart *thisChainStart = hashMap->buckets[i];
+        ChainMap_ChainStart *thisChainStart = chainMap->buckets[i];
 
         while ( thisChainStart != NULL )
         {
-            HashItem *curItemInChain;
+            ChainItem *curItemInChain;
 
             for( curItemInChain = thisChainStart->head; curItemInChain; curItemInChain = curItemInChain->next )
             {
@@ -1542,9 +1804,9 @@ void *chainmap_get_all_derefed_values(ChainMap *hashMap, size_t *outNumItems)
 }
 
 #if 0 //unused
-Multi64Hashes **chainmap_get_all_keyhashes(ChainMap *hashMap, size_t *outNumKeyHashes)
+Multi64Hashes **chainmap_get_all_keyhashes(ChainMap *chainMap, size_t *outNumKeyHashes)
 {
-    size_t maxItems = hashMap->totalNumItems;
+    size_t maxItems = chainMap->totalNumItems;
     size_t numItems = 0;
 
     Multi64Hashes **ret;
@@ -1559,13 +1821,13 @@ Multi64Hashes **chainmap_get_all_keyhashes(ChainMap *hashMap, size_t *outNumKeyH
     ret = je_malloc( sizeof(void*) * maxItems);
 
 
-    for(size_t i=0; i < hashMap->numBuckets; i++)
+    for(size_t i=0; i < chainMap->numBuckets; i++)
     {
-        ChainMap_ChainStart *thisChainStart = hashMap->buckets[i];
+        ChainMap_ChainStart *thisChainStart = chainMap->buckets[i];
 
         while ( thisChainStart != NULL )
         {
-            HashItem *curItemInChain;
+            ChainItem *curItemInChain;
 
             for( curItemInChain = thisChainStart->head; curItemInChain; curItemInChain = curItemInChain->next )
             {
@@ -1584,9 +1846,9 @@ Multi64Hashes **chainmap_get_all_keyhashes(ChainMap *hashMap, size_t *outNumKeyH
     return ret;
 }
 
-uint64_t *chainmap_get_all_fasthashes(ChainMap *hashMap, size_t *outNumFastHashes)
+uint64_t *chainmap_get_all_fasthashes(ChainMap *chainMap, size_t *outNumFastHashes)
 {
-    size_t maxItems = hashMap->totalNumItems;
+    size_t maxItems = chainMap->totalNumItems;
     size_t numItems = 0;
 
     uint64_t *ret;
@@ -1601,13 +1863,13 @@ uint64_t *chainmap_get_all_fasthashes(ChainMap *hashMap, size_t *outNumFastHashe
     ret = je_malloc( sizeof(uint64_t) * maxItems);
 
 
-    for(size_t i=0; i < hashMap->numBuckets; i++)
+    for(size_t i=0; i < chainMap->numBuckets; i++)
     {
-        ChainMap_ChainStart *thisChainStart = hashMap->buckets[i];
+        ChainMap_ChainStart *thisChainStart = chainMap->buckets[i];
 
         while ( thisChainStart != NULL )
         {
-            HashItem *curItemInChain;
+            ChainItem *curItemInChain;
 
             for( curItemInChain = thisChainStart->head; curItemInChain; curItemInChain = curItemInChain->next )
             {
@@ -1630,7 +1892,7 @@ uint64_t *chainmap_get_all_fasthashes(ChainMap *hashMap, size_t *outNumFastHashe
 
 #if 0 // unused
 // Returns the old item for late free
-HashItem *chainmap_swap_item_by_keyhashes(ChainMap *hashMap, Multi64Hashes keyHashes, HashItem *newItem)
+ChainItem *chainmap_swap_item_by_keyhashes(ChainMap *chainMap, Multi64Hashes keyHashes, ChainItem *newItem)
 {
     size_t numBuckets;
     size_t bucketIdx;
@@ -1638,7 +1900,7 @@ HashItem *chainmap_swap_item_by_keyhashes(ChainMap *hashMap, Multi64Hashes keyHa
 
     fastHashValue = keyHashes.fastHash;
 
-    numBuckets = hashMap->numBuckets;
+    numBuckets = chainMap->numBuckets;
 
     //printf("fastHash for %s is %lu\n", data, fastHashValue);
 
@@ -1646,19 +1908,19 @@ HashItem *chainmap_swap_item_by_keyhashes(ChainMap *hashMap, Multi64Hashes keyHa
 
     //printf("Checking bucket id %d\n", bucketIdx);
 
-    pthread_mutex_lock( hashMap->mutex );
+    pthread_mutex_lock( chainMap->mutex );
 
     ChainMap_ChainStart *chainStart;
 
-    chainStart = hashMap->buckets[ bucketIdx ];
+    chainStart = chainMap->buckets[ bucketIdx ];
     chainStart = chainmap_chainstart_find_match( chainStart, keyHashes );
     if ( unlikely(chainStart == NULL ) )
     {
-        pthread_mutex_unlock( hashMap->mutex );
+        pthread_mutex_unlock( chainMap->mutex );
         return NULL;
     }
 
-    HashItem *prevItem;
+    ChainItem *prevItem;
 
     prevItem = chainStart->head;
 
@@ -1672,17 +1934,17 @@ HashItem *chainmap_swap_item_by_keyhashes(ChainMap *hashMap, Multi64Hashes keyHa
 
     chainStart->head = newItem;
 
-    pthread_mutex_unlock( hashMap->mutex );
+    pthread_mutex_unlock( chainMap->mutex );
 
     return prevItem;
 }
 
-HashItem *chainmap_swap_item_by_fasthash(ChainMap *hashMap, uint64_t fastHashValue, HashItem *newItem)
+ChainItem *chainmap_swap_item_by_fasthash(ChainMap *chainMap, uint64_t fastHashValue, ChainItem *newItem)
 {
     size_t numBuckets;
     size_t bucketIdx;
 
-    numBuckets = hashMap->numBuckets;
+    numBuckets = chainMap->numBuckets;
 
     //printf("fastHash for %s is %lu\n", data, fastHashValue);
 
@@ -1690,19 +1952,19 @@ HashItem *chainmap_swap_item_by_fasthash(ChainMap *hashMap, uint64_t fastHashVal
 
     //printf("Checking bucket id %d\n", bucketIdx);
 
-    pthread_mutex_lock( hashMap->mutex );
+    pthread_mutex_lock( chainMap->mutex );
 
     ChainMap_ChainStart *chainStart;
 
-    chainStart = hashMap->buckets[ bucketIdx ];
+    chainStart = chainMap->buckets[ bucketIdx ];
     chainStart = chainmap_chainstart_find_match_by_fasthash( chainStart, fastHashValue );
     if ( unlikely(chainStart == NULL ) )
     {
-        pthread_mutex_unlock( hashMap->mutex );
+        pthread_mutex_unlock( chainMap->mutex );
         return NULL;
     }
 
-    HashItem *prevItem;
+    ChainItem *prevItem;
 
     prevItem = chainStart->head;
 
@@ -1716,7 +1978,7 @@ HashItem *chainmap_swap_item_by_fasthash(ChainMap *hashMap, uint64_t fastHashVal
 
     chainStart->head = newItem;
 
-    pthread_mutex_unlock( hashMap->mutex );
+    pthread_mutex_unlock( chainMap->mutex );
 
     return prevItem;
 }
@@ -1740,11 +2002,11 @@ static size_t find_uint64_in_list3(uint64_t needle, uint64_t *haystack, size_t n
 
 // TODO: Split buckets is the wrong shape since ChainMap expansion, need to rewrite the calling functions
 
-Multi64Hashes_SplitBuckets * chainmap_splitbuckets_create( ChainMap *hashMap, Multi64Hashes *allKeyHashes, size_t numKeyHashes)
+Multi64Hashes_SplitBuckets * chainmap_splitbuckets_create( ChainMap *chainMap, Multi64Hashes *allKeyHashes, size_t numKeyHashes)
 {
     size_t numBuckets;
 
-    numBuckets = hashMap->numBuckets;
+    numBuckets = chainMap->numBuckets;
 
     Multi64Hashes_SplitBuckets *ret;
 
@@ -1867,7 +2129,7 @@ void chainmap_splitbuckets_destroy( Multi64Hashes_SplitBuckets *splitBuckets )
 
 // TODO: Don't do the above todo, get rid of this shit instead
 
-void **chainmap_splitbuckets_find_derefed_values_by_keyhashes(ChainMap *hashMap, Multi64Hashes_SplitBuckets *splitBuckets, size_t *outNumFoundValues)
+void **chainmap_splitbuckets_find_derefed_values_by_keyhashes(ChainMap *chainMap, Multi64Hashes_SplitBuckets *splitBuckets, size_t *outNumFoundValues)
 {
 
     size_t numSplitBuckets;
@@ -1898,7 +2160,7 @@ void **chainmap_splitbuckets_find_derefed_values_by_keyhashes(ChainMap *hashMap,
 
         ChainMap_ChainStart *chainStart;
 
-        chainStart = hashMap->buckets[ bucketIdx ];
+        chainStart = chainMap->buckets[ bucketIdx ];
 
         while ( chainStart )
         {
@@ -1912,7 +2174,7 @@ void **chainmap_splitbuckets_find_derefed_values_by_keyhashes(ChainMap *hashMap,
                 foundValues = je_realloc( foundValues, sizeof(void*) * maxFoundValues );
             }
 
-            for( HashItem *curBucketItem = chainStart->head; curBucketItem != NULL; curBucketItem = curBucketItem->next )
+            for( ChainItem *curBucketItem = chainStart->head; curBucketItem != NULL; curBucketItem = curBucketItem->next )
             {
                 foundValues[ numFoundValues++ ] = *( (void**) curBucketItem->data );
             }

@@ -1144,6 +1144,7 @@ EagleTableIndex *eagletable_index_load(EagleDumpItem *indexDump)
     uint64_t fieldNameFastHash;
     memcpy(&fieldNameFastHash, dumpBytesPtr, sizeof(uint64_t));
     loadedIndex->fieldNameFastHash = fieldNameFastHash;
+
     dumpBytesPtr += sizeof(uint64_t);
 
     // index type specific loading below
@@ -1279,14 +1280,10 @@ static void eagletable_index_bytes_insert(EagleTableIndex *index, sized_ptr_t va
     calculate_multi_hashes( valueData, &newValueHashes);
 
 
-    HashItem *newValueToRecordIdItem;
-
     // key on index is the value, value is the record id
-    newValueToRecordIdItem = hashitem_create_with_hashes( sized_ptr_t_create(&recordId, sizeof(record_id_t)), newValueHashes);
-
     ChainMap *fieldIndexMap = AS_EAGLETABLE_INDEX_BYTES(index)->valueToIdsMap;
 
-    chainmap_insert_item(fieldIndexMap, newValueToRecordIdItem);
+    chainmap_insert_item(fieldIndexMap, chainitem_create(sized_ptr_t_create(&recordId, sizeof(record_id_t))), newValueHashes);
 }
 
 static inline __attribute__((always_inline)) void _eagletable_index_numeric64_insert_unsigned(EagleTableIndex *index, sized_ptr_t valueData, record_id_t recordId)
@@ -4830,7 +4827,7 @@ size_t eagletable_update_records_by_ids(EagleTable *table, record_id_t_list reco
                             continue; // No index to remove
                         }
 
-                        HashItem *removedItem;
+                        ChainItem *removedItem;
 
                         removedItem = chainmap_remove_by_hashes_and_uint_value( bytesIndex->valueToIdsMap, oldField->ptrMultiHash, recordId );
 
@@ -5016,10 +5013,7 @@ size_t eagletable_update_records_by_ids(EagleTable *table, record_id_t_list reco
                             continue; // No index to add
                         }
 
-                        HashItem *newItem;
-                        newItem = hashitem_create_with_hashes( sized_ptr_t_create( & recordId, sizeof(record_id_t) ), newField->ptrMultiHash );
-
-                        chainmap_insert_item( bytesIndex->valueToIdsMap, newItem );
+                        chainmap_insert_item( bytesIndex->valueToIdsMap, chainitem_create(sized_ptr_t_create( &recordId, sizeof(record_id_t))), newField->ptrMultiHash );
 
                     }
 
@@ -6300,7 +6294,7 @@ size_t eagletable_delete_records_by_ids(EagleTable *table, record_id_t_list reco
             uint64_t_list  thisBucketRecordIds = indexToFastHashBucketsToRecordIds[ curIndexIdx ] [ bucketNum ];
 
 
-            HashItem **oldItemChains;
+            ChainItem **oldItemChains;
             size_t numOldItemChains;
 
             size_t *numItemsPerChain;
@@ -6317,8 +6311,8 @@ size_t eagletable_delete_records_by_ids(EagleTable *table, record_id_t_list reco
 
                 for ( size_t chainNum=0; chainNum < numOldItemChains; chainNum++ )
                 {
-                    HashItem *curItem;
-                    HashItem *nextItem;
+                    ChainItem *curItem;
+                    ChainItem *nextItem;
 
                     size_t itemsInChain;
 
