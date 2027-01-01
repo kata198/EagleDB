@@ -126,7 +126,6 @@ void hashmap_insert_item_nolock(HashMap *hashMap, HashItem *thisItem);
 
 HashItem *hashmap_find_item(HashMap *hashMap, sized_ptr_t keyPtr, sized_ptr_t dataPtr);
 HashItem *hashmap_find_item_by_key(HashMap *hashMap, sized_ptr_t keyPtr);
-//HashItem *hashmap_find_item_by_keyhashes(HashMap *hashMap, Multi64Hashes keyHashes);
 HashItem *hashmap_find_item_by_value(HashMap *hashMap, sized_ptr_t dataPtr);
 HashItem *hashmap_find_item_by_fast_hash(HashMap *hashMap, uint64_t fastHashValue);
 
@@ -138,60 +137,23 @@ HashItem **hashmap_find_items_by_value(HashMap *hashMap, sized_ptr_t dataPtr, si
 HashItem **hashmap_find_items_by_key(HashMap *hashMap, sized_ptr_t keyPtr, size_t *outNumFindItems);
 
 void **hashmap_find_values_by_key(HashMap *hashMap, sized_ptr_t keyPtr, size_t *outNumFoundValues);
-//void **hashmap_find_values_by_keyhashes(HashMap *hashMap, Multi64Hashes keyHashes, size_t *outNumFoundValues);
 void **hashmap_find_derefed_values_by_key(HashMap *hashMap, sized_ptr_t keyPtr, size_t *outNumFoundValues);
-//void **hashmap_find_derefed_values_by_keyhashes(HashMap *hashMap, Multi64Hashes keyHashes, size_t *outNumFoundValues);
 
 HashItem **hashmap_get_all_items(HashMap *hashMap, size_t *outNumItems);
 
 void **hashmap_get_all_values(HashMap *hashMap, size_t *outNumItems);
 void *hashmap_get_all_derefed_values(HashMap *hashMap, size_t *outNumItems);
 
-//Multi64Hashes **hashmap_get_all_keyhashes(HashMap *hashMap, size_t *outNumKeyHashes);
 uint64_t *hashmap_get_all_fasthashes(HashMap *hashMap, size_t *outNumFastHashes);
 
 
 // Returns the old item for late free
-//HashItem *hashmap_swap_item_by_keyhashes(HashMap *hashMap, Multi64Hashes keyHashes, HashItem *newItem);
 HashItem *hashmap_swap_item_by_fasthash(HashMap *hashMap, uint64_t fastHashValue, HashItem *newItem);
 bool hashmap_swap_item_by_olditem(HashMap *hashMap, HashItem *oldItem, HashItem *newItem);
 
-//HashItem* hashmap_remove_by_hashes_and_value(HashMap *hashMap, Multi64Hashes keyHashes, bytes_t *value);
 HashItem* hashmap_remove_by_fasthash(HashMap *hashMap, uint64_t fastHash);
-//HashItem** hashmap_remove_by_many_hashes_and_uint64_values(HashMap *hashMap, size_t bucketIdx, Multi64Hashes *keyHashes, size_t numKeyHashes, uint64_t_list uint64Values, size_t *outNumFoundChains);
 HashItem* hashmap_remove(HashMap *hashMap, sized_ptr_t keyPtr, bytes_t *value);
 
-///////////////// SPLIT BUCKETS /////////////////
-#define HASHMAP_MULTI64_DEFAULT_MAX_IN_BUCKET 16
-#define HASHMAP_MULTI64_SPLITHASHES_DEFAULT_MAX_BUCKETS   4
-
-
-typedef struct
-{
-    size_t bucketIdx;
-
-    size_t        numHashes;
-    size_t        maxHashes;
-    Multi64Hashes *hashes;
-
-} Multi64Hashes_ByBucket;
-
-
-typedef struct
-{
-    size_t                   numSplitBuckets;
-
-    Multi64Hashes_ByBucket * byBuckets;
-
-} Multi64Hashes_SplitBuckets;
-
-
-Multi64Hashes_SplitBuckets *       hashmap_splitbuckets_create( HashMap *hashMap, Multi64Hashes *allKeyHashes, size_t numKeyHashes);
-void                               hashmap_splitbuckets_destroy( Multi64Hashes_SplitBuckets *splitBuckets );
-
-/*
-void **               hashmap_splitbuckets_find_derefed_values_by_keyhashes(HashMap *hashMap, Multi64Hashes_SplitBuckets *splitBuckets, size_t *outNumFoundValues);
-*/
 
 int cmp_uint64_t (const void *p1, const void *p2 );
 

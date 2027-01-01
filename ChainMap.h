@@ -90,6 +90,7 @@ typedef struct _ChainMap_Struct
 ChainMap *chainmap_create(size_t numBuckets);
 
 ChainItem *chainitem_create(sized_ptr_t dataPtr);
+void      chainitem_destroy(ChainItem *chainItem);
 
 // destroy hashmap and all items within
 void chainmap_destroy(ChainMap *chainMap);
@@ -104,28 +105,12 @@ ChainMap *chainmap_load(EagleDumpItem *dumpItem, size_t numBuckets);
 EagleDumpItem *chainitem_dump(ChainItem *chainItem);
 ChainItem *chainitem_load(EagleDumpItem *dumpItem);
 
-ChainMap *chainmap_copy_and_expand_buckets(ChainMap *oldChainMap, size_t newNumBuckets);
-
-ChainItem* chainmap_insert(ChainMap *chainMap, sized_ptr_t keyPtr, sized_ptr_t dataPtr);
+//ChainMap *chainmap_copy_and_expand_buckets(ChainMap *oldChainMap, size_t newNumBuckets);
 
 void chainmap_insert_item(ChainMap *chainMap, ChainItem *thisItem, Multi64Hashes keyHashes);
 void chainmap_insert_item_nolock(ChainMap *chainMap, ChainItem *thisItem, Multi64Hashes keyHashes);
 void chainmap_insert_items_nolock(ChainMap *chainMap, ChainItem **theseItems, size_t numItems, Multi64Hashes keyHashes);
 
-ChainItem *chainmap_find_item(ChainMap *chainMap, sized_ptr_t keyPtr, sized_ptr_t dataPtr);
-ChainItem *chainmap_find_item_by_key(ChainMap *chainMap, sized_ptr_t keyPtr);
-ChainItem *chainmap_find_item_by_keyhashes(ChainMap *chainMap, Multi64Hashes keyHashes);
-ChainItem *chainmap_find_item_by_value(ChainMap *chainMap, sized_ptr_t dataPtr);
-ChainItem *chainmap_find_item_by_fast_hash(ChainMap *chainMap, uint64_t fastHashValue);
-
-void *chainmap_find_value_by_fast_hash(ChainMap *chainMap, uint64_t fastHashValue);
-void *chainmap_find_value_by_key(ChainMap *chainMap, sized_ptr_t keyPtr);
-
-ChainItem **chainmap_find_items(ChainMap *chainMap, sized_ptr_t keyPtr, sized_ptr_t dataPtr, size_t *outNumFindItems);
-ChainItem **chainmap_find_items_by_value(ChainMap *chainMap, sized_ptr_t dataPtr, size_t *outNumFindItems);
-ChainItem **chainmap_find_items_by_key(ChainMap *chainMap, sized_ptr_t keyPtr, size_t *outNumFindItems);
-
-void **chainmap_find_values_by_key(ChainMap *chainMap, sized_ptr_t keyPtr, size_t *outNumFoundValues);
 void **chainmap_find_values_by_keyhashes(ChainMap *chainMap, Multi64Hashes keyHashes, size_t *outNumFoundValues);
 void **chainmap_find_derefed_values_by_key(ChainMap *chainMap, sized_ptr_t keyPtr, size_t *outNumFoundValues);
 void **chainmap_find_derefed_values_by_keyhashes(ChainMap *chainMap, Multi64Hashes keyHashes, size_t *outNumFoundValues);
@@ -134,24 +119,55 @@ ChainItem **chainmap_get_all_items(ChainMap *chainMap, size_t *outNumItems);
 
 ChainMap_ChainStart **chainmap_get_all_chains(ChainMap *chainMap, size_t *outNumItems);
 
-void **chainmap_get_all_values(ChainMap *chainMap, size_t *outNumItems);
+//void **chainmap_get_all_values(ChainMap *chainMap, size_t *outNumItems);
 void *chainmap_get_all_derefed_values(ChainMap *chainMap, size_t *outNumItems);
 
-Multi64Hashes **chainmap_get_all_keyhashes(ChainMap *chainMap, size_t *outNumKeyHashes);
-uint64_t *chainmap_get_all_fasthashes(ChainMap *chainMap, size_t *outNumFastHashes);
+//Multi64Hashes **chainmap_get_all_keyhashes(ChainMap *chainMap, size_t *outNumKeyHashes);
 
 
 // Returns the old item for late free
-ChainItem *chainmap_swap_item_by_keyhashes(ChainMap *chainMap, Multi64Hashes keyHashes, ChainItem *newItem);
-ChainItem *chainmap_swap_item_by_fasthash(ChainMap *chainMap, uint64_t fastHashValue, ChainItem *newItem);
+//ChainItem *chainmap_swap_item_by_keyhashes(ChainMap *chainMap, Multi64Hashes keyHashes, ChainItem *newItem);
 
 ChainItem* chainmap_remove_by_hashes_and_uint_value(ChainMap *chainMap, Multi64Hashes keyHashes, uint64_t dataValue);
-ChainItem* chainmap_remove_by_fasthash(ChainMap *chainMap, uint64_t fastHash);
 ChainItem** chainmap_remove_by_many_hashes_and_uint64_values(ChainMap *chainMap, size_t bucketIdx, Multi64Hashes *keyHashes, size_t numKeyHashes, uint64_t_list uint64Values, size_t *outNumFoundChains, size_t **outItemsPerChain);
 ChainItem* chainmap_remove(ChainMap *chainMap, sized_ptr_t keyPtr, bytes_t *value);
 
+///////////////// SPLIT BUCKETS /////////////////
+
+// TODO:
+// Splitbuckets was an old concept for batching where we would pre-separate values into buckets so they could be
+//   ran with a full set of possibly contained items.
+//
+// Performance was great, but this concept comes from HashMap where items are grouped only on similarity, not exact value
+//  In chainmap, everything is already split by hash into common groups, so this form is no longer advantageous and should be refactored.
+//
+//  No longer used by HashMap, but we carried over the users when we converted Bytes index to ChainMap impl
+
+#define CHAINMAP_MULTI64_DEFAULT_MAX_IN_BUCKET 16
+#define CHAINMAP_MULTI64_SPLITHASHES_DEFAULT_MAX_BUCKETS   4
+
+
+typedef struct
+{
+    size_t bucketIdx;
+
+    size_t        numHashes;
+    size_t        maxHashes;
+    Multi64Hashes *hashes;
+
+} Multi64Hashes_ByBucket;
+
+
+typedef struct
+{
+    size_t                   numSplitBuckets;
+
+    Multi64Hashes_ByBucket * byBuckets;
+
+} Multi64Hashes_SplitBuckets;
+
+
 // TODO: Remove this splitbuckets junk, do it better.
-// splitbuckets types come from HashMap.h
 Multi64Hashes_SplitBuckets *       chainmap_splitbuckets_create( ChainMap *chainMap, Multi64Hashes *allKeyHashes, size_t numKeyHashes);
 void                               chainmap_splitbuckets_destroy( Multi64Hashes_SplitBuckets *splitBuckets );
 
