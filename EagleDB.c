@@ -6639,7 +6639,6 @@ EagleSearchResult *eagledb_search_with_filters(EagleDB *eagleDB, sized_ptr_t tab
             if ( componentAliases )
             {
                 matchIdx = find_uint64_in_list( thisGroupByComponentFieldNameFastHash, componentAliases, numSelectComponents, &didFind);
-                didFind = !!(matchIdx != EAGLESET_NO_RESULT_SENTINAL );
             }
 
             if ( likely( ! didFind ) )
