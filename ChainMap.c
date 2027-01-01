@@ -296,7 +296,7 @@ EagleDumpItem *chainmap_dump(ChainMap *chainMap)
         numItemsInChains[ chainNum ] = numItemsInThisChain;
 
 
-        dumpSize += sizeof(Multi64Hashes) + sizeof(size_t); // Hash, then number of elements        
+        dumpSize += sizeof(Multi64Hashes) + sizeof(size_t); // Hash, then number of elements
 
         ChainItem *thisItem;
 
@@ -412,6 +412,11 @@ ChainMap *chainmap_load(EagleDumpItem *dumpItem, size_t numBuckets)
     memcpy(&numChains, dumpItemBytesPtr, sizeof(size_t));
     dumpItemBytesPtr += sizeof(size_t);
 
+    ChainItem **chainItemGroup = NULL;
+    size_t      chainItemGroupSize = 0;
+
+//    chainItemGroup = je_malloc( sizeof(ChainItem *) * chainItemGroupSize );
+
 
     for( size_t chainNum=0; chainNum < numChains; chainNum++ )
     {
@@ -425,6 +430,13 @@ ChainMap *chainmap_load(EagleDumpItem *dumpItem, size_t numBuckets)
         memcpy( &numItemsInThisChain, dumpItemBytesPtr, sizeof(size_t) );
         dumpItemBytesPtr += sizeof(size_t);
 
+        if ( unlikely(numItemsInThisChain > chainItemGroupSize ) )
+        {
+            chainItemGroupSize = numItemsInThisChain * 1.25;
+            je_free(chainItemGroup); // Don't realloc, we don't need to copy the data
+            chainItemGroup = je_malloc( sizeof(ChainItem *) * chainItemGroupSize );
+        }
+
         EagleDumpItem *curItemDump;
         ChainItem *curChainItem;
 
@@ -435,11 +447,14 @@ ChainMap *chainmap_load(EagleDumpItem *dumpItem, size_t numBuckets)
             dumpItemBytesPtr += align_size64(EAGLEDUMP_OFFSET_BYTES + curItemDump->numBytes);
 
             curChainItem = chainitem_load(curItemDump);
-
-            // TODO: Probably should move this into its own loop, and collect all the items in a ChainItem ** for cache locality reasons
-            chainmap_insert_item_nolock(chainMap, curChainItem, thisChainHashes);
+            chainItemGroup[ itemInChainNum ] = curChainItem;
         }
+
+        chainmap_insert_items_nolock( chainMap, chainItemGroup, numItemsInThisChain, thisChainHashes );
+
     }
+
+    je_free(chainItemGroup);
 
 
     return chainMap;
@@ -728,6 +743,84 @@ inline void chainmap_insert_item_nolock(ChainMap *chainMap, ChainItem *thisItem,
     }
 
     chainMap->totalNumItems += 1;
+
+}
+
+inline void chainmap_insert_items_nolock(ChainMap *chainMap, ChainItem **theseItems, size_t numItems, Multi64Hashes keyHashes)
+{
+    size_t numBuckets;
+    size_t bucketIdx;
+
+    ChainMap_ChainStart *bucket;
+
+    uint64_t fastHash;
+
+    numBuckets = chainMap->numBuckets;
+
+    fastHash = keyHashes.fastHash;
+
+    bucketIdx = hash_to_bucket_idx(numBuckets, fastHash);
+
+    ChainMap_ChainStart *matchedChainStart;
+    ChainMap_ChainStart **nextChainStartSlot = NULL;
+
+    bucket = chainMap->buckets[bucketIdx];
+
+    // Do a first-pass on the first item to find or create the correct start bucket
+    ChainItem *thisItem;
+
+
+    thisItem = theseItems[0];
+    thisItem->next = NULL;
+
+    if ( unlikely(bucket == NULL) )
+    {
+        matchedChainStart = chainmap_chainstart_create_from_chainitem( thisItem, keyHashes );
+
+        chainMap->buckets[bucketIdx] = matchedChainStart;
+
+    }
+    else
+    {
+        matchedChainStart = chainmap_chainstart_find_match_for_insert( bucket, keyHashes, &nextChainStartSlot);
+
+        if ( likely(matchedChainStart != NULL ))
+        {
+            ChainItem *prevTail = matchedChainStart->tail;
+
+            prevTail->next = thisItem;
+            matchedChainStart->tail = thisItem;
+
+            matchedChainStart->numItemsInChain += 1;
+        }
+        else
+        {
+            matchedChainStart = chainmap_chainstart_create_from_chainitem( thisItem, keyHashes );
+
+            *nextChainStartSlot = matchedChainStart;
+        }
+    }
+
+
+    ChainItem *prevItem;
+
+    prevItem = thisItem;
+
+    for ( size_t itemNum = 1; itemNum < numItems; itemNum++ )
+    {
+        thisItem = theseItems[ itemNum ];
+
+        prevItem->next = thisItem;
+
+        prevItem = thisItem;
+    }
+
+    prevItem->next = NULL;
+    matchedChainStart->tail = prevItem;
+    matchedChainStart->numItemsInChain += (numItems - 1);
+
+
+    chainMap->totalNumItems += numItems;
 
 }
 

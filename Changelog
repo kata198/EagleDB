@@ -11,7 +11,8 @@ completes with no footprint growth.
 * Performance improvements - to be measured upon release
 
 * Massive improvements to ChainMap, Bytes index, and several calculations, DB size has
-shrunk, performance increased. Non-indexed joins got a performance boost.
+shrunk, performance increased, database load times decreased.
+Non-indexed joins got a performance boost.
 Non-indexed full webstore run now runs faster than indexed runs on other
 databases. Wow.
 	Data format has changed, see git log for conversion instructions

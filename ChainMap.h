@@ -110,6 +110,7 @@ ChainItem* chainmap_insert(ChainMap *chainMap, sized_ptr_t keyPtr, sized_ptr_t d
 
 void chainmap_insert_item(ChainMap *chainMap, ChainItem *thisItem, Multi64Hashes keyHashes);
 void chainmap_insert_item_nolock(ChainMap *chainMap, ChainItem *thisItem, Multi64Hashes keyHashes);
+void chainmap_insert_items_nolock(ChainMap *chainMap, ChainItem **theseItems, size_t numItems, Multi64Hashes keyHashes);
 
 ChainItem *chainmap_find_item(ChainMap *chainMap, sized_ptr_t keyPtr, sized_ptr_t dataPtr);
 ChainItem *chainmap_find_item_by_key(ChainMap *chainMap, sized_ptr_t keyPtr);
