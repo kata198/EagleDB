@@ -41,7 +41,7 @@ ALL_SERVER_EXECUTABLE=${SQLSERVER_EXECUTABLE} ${SQLSERVER_CLIENT_EXECUTABLE}
 DESTDIR?=
 
 
-ALL_OBJECTS=HashMap.o EagleTable.o EagleDB.o EagleSet.o EagleFilter.o EagleRBTree_signed.o EagleRBTree_unsigned.o EagleTypes.o EagleQueryComponent.o EagleSort.o EagleJoin.o EagleSearchResult.o EaglePrint.o EagleGenerator.o EagleLike.o EagleDelayedFree.o PincerSort.o EagleSchema.o MultiHashMap.o EagleTableFieldMap.o EagleDynamicBuffer.o EagleFilterJoin.o EagleRBTree_unsigned_with0.o EagleRBTree_multi64hash.o EagleRBTree_float.o EagleDatabaseStore.o ChainMap.o EagleRBTree__many_multi64hash.o EagleKeyedListMap.o EaglePRN.o EagleGlobal.o
+ALL_OBJECTS=HashMap.o eagle_hash.o EagleTable.o EagleDB.o EagleSet.o EagleFilter.o EagleRBTree_signed.o EagleRBTree_unsigned.o EagleTypes.o EagleQueryComponent.o EagleSort.o EagleJoin.o EagleSearchResult.o EaglePrint.o EagleGenerator.o EagleLike.o EagleDelayedFree.o PincerSort.o EagleSchema.o MultiHashMap.o EagleTableFieldMap.o EagleDynamicBuffer.o EagleFilterJoin.o EagleRBTree_unsigned_with0.o EagleRBTree_multi64hash.o EagleRBTree_float.o EagleDatabaseStore.o ChainMap.o EagleRBTree__many_multi64hash.o EagleKeyedListMap.o EaglePRN.o EagleGlobal.o
 STATIC_LIBS=./jemalloc/lib/libjemalloc.a ./xxhash/xxhash.o ./pthreadpool/ThreadPool.o ./pthreadpool/DataQueue.o
 
 ALL_SERVER_OBJECTS=EagleSQL.o EagleSQL_common.o EagleServer.o EagleServer_socket.o EagleServer_Client.o EagleFortunes.o
@@ -147,6 +147,9 @@ ChainMap.o : ChainMap.c ChainMap.h
 
 EagleTable.o : EagleTable.c HashMap.c HashMap.h EagleSchema.h
 	${CC} ${CFLAGS} -c EagleTable.c -o EagleTable.o
+
+eagle_hash.o : eagle_hash.c eagle_hash.h
+	${CC} ${CFLAGS} -c eagle_hash.c -o eagle_hash.o
 
 EagleDB.o : EagleDB.c ${ALL_HEADERS} EagleLike.h
 	${CC} ${CFLAGS} -c EagleDB.c -o EagleDB.o

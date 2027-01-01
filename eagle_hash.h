@@ -62,8 +62,6 @@ typedef struct
 
 struct sized_ptr_t;
 
-void calculate_multi_hashes(struct sized_ptr_t dataPtr, Multi64Hashes *out);
-
 typedef struct
 {
     size_t        numHashes;
@@ -71,9 +69,22 @@ typedef struct
 
 } Multi64Hashes_List;
 
+void calculate_multi_hashes(struct sized_ptr_t dataPtr, Multi64Hashes *out);
+bool multi64_in_list(Multi64Hashes needle, Multi64Hashes *haystack, size_t numHaystackItems);
+size_t find_multi64_in_list(Multi64Hashes needle, Multi64Hashes *haystack, size_t numHaystackItems, bool *outFoundIt);
+
+
 #define multi64_hashes_list_create( _hashes, _numHashes) (Multi64Hashes_List) { .numHashes=(_hashes), .hashes=(_hashes) }
 
 // pre-calculated fast hash of "*"
 #define PRECALC_FAST_HASH_STAR (12638128926439346813ULL)
+
+uint64_t fnv1a_64(const void *data, size_t length);
+
+#define FAST_HASH_FUNC fnv1a_64
+
+uint64_t fnv1a_64_sptr(struct sized_ptr_t dataPtr);
+#define FAST_HASH_FUNC_SPTR         fnv1a_64_sptr
+
 
 #endif

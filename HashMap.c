@@ -66,36 +66,6 @@ SPDX-License-Identifier: GPL-2.0-only
 
 ///////////////////////// GENERIC STUFF /////////////////////
 
-#define FNV_OFFSET_BASIS_64 14695981039346656037ULL
-#define FNV_PRIME_64 1099511628211ULL
-
-uint64_t fnv1a_64(const void *data, size_t length)
-{
-    const unsigned char *byte_ptr = (const unsigned char *)data;
-    uint64_t hash = FNV_OFFSET_BASIS_64;
-
-    for (size_t i = 0; i < length; i++) {
-        hash ^= byte_ptr[i];
-        hash *= FNV_PRIME_64;
-    }
-
-    return hash;
-}
-
-uint64_t fnv1a_64_sptr(sized_ptr_t dataPtr)
-{
-    size_t length = SIZED_PTR_SIZE(dataPtr);
-    const unsigned char *byte_ptr = SIZED_PTR_AS(dataPtr, const unsigned char *);
-    uint64_t hash = FNV_OFFSET_BASIS_64;
-
-    for (size_t i = 0; i < length; i++) {
-        hash ^= byte_ptr[i];
-        hash *= FNV_PRIME_64;
-    }
-
-    return hash;
-}
-
 
 
 
@@ -109,34 +79,6 @@ int cmp_uint64_t (const void *p1, const void *p2 )
     else if ( val1 > val2 )
         return 1;
     return 0;
-}
-
-
-bool multi64_in_list(Multi64Hashes needle, Multi64Hashes *haystack, size_t numHaystackItems)
-{
-    for ( size_t i=0; i < numHaystackItems; i++ )
-    {
-        if ( memcmp( & needle, & haystack[i], sizeof(Multi64Hashes) ) == 0 )
-            return true;
-    }
-    return false;
-
-}
-
-size_t find_multi64_in_list(Multi64Hashes needle, Multi64Hashes *haystack, size_t numHaystackItems, bool *outFoundIt)
-{
-    for ( size_t i=0; i < numHaystackItems; i++ )
-    {
-        if ( memcmp( & needle, & haystack[i], sizeof(Multi64Hashes) ) == 0 )
-        {
-            *outFoundIt = true;
-            return i;
-        }
-    }
-
-    *outFoundIt = false;
-    return 0;
-
 }
 
 
@@ -264,35 +206,6 @@ HashItem *hashitem_load(EagleDumpItem *dumpItem)
     memcpy(hashItem->data, dumpItemBytesPtr, dataSizeAligned);
 
     return hashItem;
-}
-
-
-void calculate_multi_hashes(sized_ptr_t dataPtr, Multi64Hashes *out)
-{
-    out->fastHash = fnv1a_64_sptr( dataPtr );
-
-    out->xxHash = XXH3_128bits( SIZED_PTR_AS(dataPtr, char*),SIZED_PTR_SIZE(dataPtr));
-
-    out->sourceSize = SIZED_PTR_SIZE(dataPtr);
-    //MurmurHash3_x64_128(data, dataSize, MURMUR3_HASH_SEED, &out->murmur3_1);
-
-}
-
-static bool multi64_hashes_is_same(const Multi64Hashes firstHash, const Multi64Hashes otherHash)
-{
-    // memcmp will check the entire structure, including the sourceSize.
-    //   So effectively we need fastHash to match, xxHash128 to match, and the source size to be the same.
-    //   This will never mismatch.
-    return !!(memcmp(&firstHash, &otherHash, sizeof(Multi64Hashes)) == 0);
-#if 0
-    if ( firstHash.fastHash != otherHash.fastHash )
-        return 0;
-
-    if ( ! XXH128_isEqual(firstHash.xxHash, otherHash.xxHash ) )
-        return 0;
-
-    return 1;
-#endif
 }
 
 
@@ -488,7 +401,7 @@ HashMap *hashmap_load(EagleDumpItem *dumpItem, size_t numBuckets)
 
 HashMap *hashmap_copy_and_expand_buckets(HashMap *oldHashMap, size_t newNumBuckets)
 {
-    // TODO: Needs locked
+    // NOTE: Needs locked if used live
     size_t oldNumBuckets = oldHashMap->numBuckets;
 
     HashItem **oldBuckets = oldHashMap->buckets;
@@ -546,9 +459,6 @@ inline void hashmap_insert_item(HashMap *hashMap, HashItem *thisItem)
 
     pthread_mutex_lock(hashMap->mutex);
 
-    // NOTE: We don't check of thisItem->next is NULL, which it should be prior to calling this function
-
-    // TODO: Lock this
     thisItem->next = NULL;
 
     numBuckets = hashMap->numBuckets;
@@ -702,163 +612,6 @@ HashItem* hashmap_remove_by_fasthash(HashMap *hashMap, uint64_t fastHash)
 
 }
 
-// TODO: UNUSED, user moved to chainmap
-#if 0
-HashItem** hashmap_remove_by_many_hashes_and_uint64_values(HashMap *hashMap, size_t bucketIdx, Multi64Hashes *keyHashes, size_t numKeyHashes, uint64_t_list uint64Values, size_t *outNumFoundChains)
-{
-    HashItem *bucket;
-
-    *outNumFoundChains = 0;
-
-    pthread_mutex_lock( hashMap->mutex );
-
-    bucket = hashMap->buckets[bucketIdx];
-
-    if ( bucket == NULL )
-    {
-        fprintf(stderr, "ERROR: TRIED TO REMOVE A NULL BUCKET\n");
-        pthread_mutex_unlock( hashMap->mutex );
-        return NULL;
-    }
-
-
-    HashItem *chainStart = NULL;
-    HashItem *chainPrev  = NULL;
-
-    HashItem *prevBucketItem = NULL;
-    HashItem *curBucketItem;
-
-    size_t numFoundChains = 0;
-    size_t foundChainsSize = 8;
-
-    HashItem **foundChains;
-
-    foundChains = je_malloc( sizeof(HashItem*) * foundChainsSize );
-
-    //printf("Chaining %lu record id deletes across %lu unique former values\n", U64_LIST_SIZE(uint64Values), numKeyHashes);
-
-    // Just sort here for now TODO: Move this?
-    qsort( U64_LIST_ALL( uint64Values ), U64_LIST_SIZE(uint64Values), sizeof(uint64_t), cmp_uint64_t );
-
-    // TODO: collecct buckets removed and return
-
-    for( curBucketItem = bucket; curBucketItem != NULL; prevBucketItem = curBucketItem , curBucketItem = curBucketItem->next )
-    {
-
-        if ( multi64_in_list( curBucketItem->keyHashes, keyHashes, numKeyHashes) &&
-                    bsearch( (uint64_t*)curBucketItem->data, U64_LIST_ALL(uint64Values), U64_LIST_SIZE(uint64Values), sizeof(uint64_t), cmp_uint64_t) != NULL
-        )
-        {
-            // This item is a match
-
-            memset(curBucketItem->keyHashes, 0x0, sizeof(Multi64Hashes) ); // Clear the hashes while we delete so this entry won't match anything
-
-            if ( chainStart != NULL )
-                continue; // continue building the chain
-            else
-            {
-                // Otherwise, start a new chain
-                chainStart = curBucketItem;
-                chainPrev = prevBucketItem;
-            }
-        }
-        else
-        {
-            // Not a match, check if we have to end our chain
-            if ( chainStart == NULL )
-                continue; // No chain running, just skip
-
-            if ( unlikely(chainStart == bucket) ) // No previous item, new head is on this bucket
-            {
-                // Only have to check single-item bucket case for tails, because we are at least prior to or are the tail otherwise
-                if ( hashMap->bucketTails[bucketIdx] == bucket )
-                {
-                    hashMap->buckets[bucketIdx] = hashMap->bucketTails[bucketIdx] = curBucketItem;
-                }
-                else
-                {
-                    hashMap->buckets[bucketIdx] = curBucketItem;
-                }
-            }
-            else
-            {
-                // We are not the start, so just remove the link
-                chainPrev->next = curBucketItem;
-
-
-                // Don't worry about tails, we at worst we are already the tail
-            }
-
-            if ( prevBucketItem )
-                prevBucketItem->next = NULL; // Detatch the chain for our return TODO: Investigate this if we add this function back
-
-            if ( numFoundChains + 1 >= foundChainsSize )
-            {
-                foundChainsSize <<= 1;
-                foundChains = je_realloc( foundChains, sizeof(HashItem*) * foundChainsSize);
-            }
-
-            foundChains[numFoundChains++] = chainStart;
-
-
-            // Chain is over
-            chainStart = chainPrev = NULL;
-
-        }
-
-    } // End loop finding and unlinking chains
-
-    // Check if we ended running the list with an active chain
-    if ( chainStart != NULL )
-    {
-        if ( chainPrev == NULL )
-        {
-            // We have removed the entire bucket.
-            hashMap->buckets[bucketIdx] = hashMap->bucketTails[bucketIdx] = NULL;
-        }
-        else
-        {
-            chainPrev->next = NULL; // Unlink everything after the node previous to the chain
-
-            // Note, there is a race condition here if we are inserting during a remove
-
-            hashMap->bucketTails[bucketIdx] = chainPrev;
-        }
-        if ( numFoundChains + 1 >= foundChainsSize )
-        {
-            foundChainsSize += 1;
-            foundChains = je_realloc( foundChains, sizeof(HashItem*) * foundChainsSize);
-        }
-
-        foundChains[numFoundChains++] = chainStart;
-    }
-
-    pthread_mutex_unlock( hashMap->mutex );
-
-    *outNumFoundChains = numFoundChains;
-
-    if ( numFoundChains == 0 )
-    {
-        je_free(foundChains);
-        return NULL;
-    }
-
-    return foundChains;
-
-}
-#endif
-
-#if 0 //unused
-// Don't use this outside testing
-HashItem *hashmap_find_item(HashMap *hashMap, sized_ptr_t keyPtr, sized_ptr_t dataPtr)
-{
-    if ( SIZED_PTR_IS_NULL(keyPtr) )
-        return hashmap_find_item_by_value(hashMap, dataPtr);
-    else
-        return hashmap_find_item_by_key(hashMap, keyPtr);
-}
-#endif
-
 HashItem *hashmap_find_item_by_key(HashMap *hashMap, sized_ptr_t keyPtr)
 {
     size_t numBuckets;
@@ -894,43 +647,6 @@ HashItem *hashmap_find_item_by_key(HashMap *hashMap, sized_ptr_t keyPtr)
     return NULL;
 }
 
-#if 0
-HashItem *hashmap_find_item_by_keyhashes(HashMap *hashMap, Multi64Hashes keyHashes)
-{
-    size_t numBuckets;
-    size_t bucketIdx;
-    uint64_t fastHashValue;
-
-    fastHashValue = keyHashes.fastHash;
-
-    numBuckets = hashMap->numBuckets;
-
-    //printf("fastHash for %s is %lu\n", data, fastHashValue);
-
-    bucketIdx = hash_to_bucket_idx(numBuckets, fastHashValue);
-
-    //printf("Checking bucket id %d\n", bucketIdx);
-
-    HashItem *bucket;
-
-    bucket = hashMap->buckets[ bucketIdx ];
-    if ( unlikely(bucket == NULL ) )
-        return NULL;
-
-    HashItem *curBucketItem;
-
-
-    for( curBucketItem = bucket; curBucketItem != NULL; curBucketItem = curBucketItem->next )
-    {
-        if ( multi64_hashes_is_same( keyHashes, curBucketItem->keyHashes ) )
-            return curBucketItem;
-
-    }
-
-    return NULL;
-}
-#endif
-
 HashItem *hashmap_find_item_by_fast_hash(HashMap *hashMap, uint64_t fastHashValue)
 {
     size_t numBuckets;
@@ -961,46 +677,6 @@ HashItem *hashmap_find_item_by_fast_hash(HashMap *hashMap, uint64_t fastHashValu
 
     return NULL;
 }
-
-#if 0 // unused
-void *hashmap_find_value_by_key(HashMap *hashMap, sized_ptr_t keyPtr)
-{
-    size_t numBuckets;
-    size_t bucketIdx;
-    uint64_t fastHashValue;
-
-    Multi64Hashes keyHashes;
-
-    calculate_multi_hashes(keyPtr, &keyHashes);
-    fastHashValue = keyHashes.fastHash;
-
-    numBuckets = hashMap->numBuckets;
-
-    //printf("fastHash for %s is %lu\n", data, fastHashValue);
-
-    bucketIdx = hash_to_bucket_idx(numBuckets, fastHashValue);
-
-    //printf("Checking bucket id %d\n", bucketIdx);
-
-    HashItem *bucket;
-
-    bucket = hashMap->buckets[ bucketIdx ];
-    if ( unlikely(bucket == NULL ) )
-        return NULL;
-
-    HashItem *curBucketItem;
-
-
-    for( curBucketItem = bucket; curBucketItem != NULL; curBucketItem = curBucketItem->next )
-    {
-        if ( multi64_hashes_is_same( keyHashes, curBucketItem->keyHashes ) )
-            return curBucketItem->data;
-
-    }
-
-    return NULL;
-}
-#endif
 
 
 void *hashmap_find_value_by_fast_hash(HashMap *hashMap, uint64_t fastHashValue)
@@ -1034,65 +710,12 @@ void *hashmap_find_value_by_fast_hash(HashMap *hashMap, uint64_t fastHashValue)
     return NULL;
 }
 
-#if 0 //unused
-HashItem *hashmap_find_item_by_value(HashMap *hashMap, sized_ptr_t dataPtr)
-{
-    size_t numBuckets;
-    size_t bucketIdx;
-    uint64_t fastHashValue;
-
-    Multi64Hashes valueDataHashes;
-
-    calculate_multi_hashes(dataPtr, &valueDataHashes);
-    fastHashValue = valueDataHashes.fastHash;
-
-    numBuckets = hashMap->numBuckets;
-
-    //printf("fastHash for %s is %lu\n", data, fastHashValue);
-
-    bucketIdx = hash_to_bucket_idx(numBuckets, fastHashValue);
-
-    //printf("Checking bucket id %d\n", bucketIdx);
-
-    HashItem *bucket;
-
-    bucket = hashMap->buckets[ bucketIdx ];
-    if ( unlikely(bucket == NULL ) )
-        return NULL;
-
-    HashItem *curBucketItem;
-
-    /* Check on values */
-    for( curBucketItem = bucket; curBucketItem != NULL; curBucketItem = curBucketItem->next )
-    {
-
-        //printf("Comparing item: '%s' = '%s'\n", data, curBucketItem->data);
-//        if ( multi64_hashes_is_same(curBucketItem->dataHashes, valueDataHashes ) )
-            return curBucketItem;
-
-    }
-
-    return NULL;
-}
-
-// Don't use this function
-HashItem **hashmap_find_items(HashMap *hashMap, sized_ptr_t keyPtr, sized_ptr_t dataPtr, size_t *outNumFindItems)
-{
-    if ( SIZED_PTR_IS_NULL(keyPtr) )
-        return hashmap_find_items_by_key(hashMap, keyPtr, outNumFindItems);
-    else
-        return hashmap_find_items_by_value(hashMap, dataPtr, outNumFindItems);
-}
-
-
-
+#if 0
 HashItem **hashmap_find_items_by_key(HashMap *hashMap, sized_ptr_t keyPtr, size_t *outNumFindItems)
 {
     size_t numBuckets;
     size_t bucketIdx;
     uint64_t fastHashValue;
-
-    Multi64Hashes keyHashes;
 
     HashItem **foundItems;
     size_t maxFoundItems = 64;
@@ -1100,8 +723,7 @@ HashItem **hashmap_find_items_by_key(HashMap *hashMap, sized_ptr_t keyPtr, size_
 
     *outNumFindItems = 0;
 
-    calculate_multi_hashes(keyPtr, &keyHashes);
-    fastHashValue = keyHashes.fastHash;
+    fastHashValue = FAST_HASH_FUNC_SPTR(keyPtr);
 
     numBuckets = hashMap->numBuckets;
 
@@ -1119,7 +741,7 @@ HashItem **hashmap_find_items_by_key(HashMap *hashMap, sized_ptr_t keyPtr, size_
 
     for( curBucketItem = bucket; curBucketItem != NULL; curBucketItem = curBucketItem->next )
     {
-        if ( multi64_hashes_is_same( keyHashes, curBucketItem->keyHashes ) )
+        if ( fastHashValue == curBucketItem->keyHash )
         {
 
             if ( unlikely(numFoundItems + 1 >= maxFoundItems ) )
@@ -1133,76 +755,6 @@ HashItem **hashmap_find_items_by_key(HashMap *hashMap, sized_ptr_t keyPtr, size_
         }
     }
 
-
-    if ( unlikely(numFoundItems == 0 ) )
-    {
-        je_free(foundItems);
-        foundItems = NULL;
-    }
-    else
-    {
-        foundItems = je_realloc(foundItems, numFoundItems * sizeof(HashItem*));
-    }
-
-    *outNumFindItems = numFoundItems;
-
-    return foundItems;
-}
-#endif
-
-#if 0
-HashItem **hashmap_find_items_by_value(HashMap *hashMap, sized_ptr_t dataPtr, size_t *outNumFindItems)
-{
-    size_t numBuckets;
-    size_t bucketIdx;
-    uint64_t fastHashValue;
-
-    Multi64Hashes valueDataHashes;
-
-    HashItem **foundItems;
-    size_t maxFoundItems = 64;
-    size_t numFoundItems = 0;
-
-    *outNumFindItems = 0;
-
-    calculate_multi_hashes(dataPtr, &valueDataHashes);
-    fastHashValue = valueDataHashes.fastHash;
-
-    numBuckets = hashMap->numBuckets;
-
-    bucketIdx = hash_to_bucket_idx(numBuckets, fastHashValue);
-
-    HashItem *bucket;
-
-    bucket = hashMap->buckets[ bucketIdx ];
-    if ( unlikely(bucket == NULL ) )
-        return NULL;
-
-    foundItems = je_malloc( sizeof(HashItem*) * maxFoundItems );
-
-    HashItem *curBucketItem;
-
-
-    /* Check on values */
-    for( curBucketItem = bucket; curBucketItem != NULL; curBucketItem = curBucketItem->next )
-    {
-
-  //      if ( multi64_hashes_is_same(curBucketItem->dataHashes, valueDataHashes ) )
-        if ( 1 )
-        {
-            numFoundItems += 1;
-
-            if ( unlikely(numFoundItems >= maxFoundItems ) )
-            {
-                maxFoundItems *= 8;
-                foundItems = je_realloc(foundItems, maxFoundItems * sizeof(HashItem*));
-            }
-
-            foundItems[numFoundItems - 1] = curBucketItem;
-
-        }
-
-    }
 
     if ( unlikely(numFoundItems == 0 ) )
     {
@@ -1307,245 +859,6 @@ void **hashmap_find_values_by_key(HashMap *hashMap, sized_ptr_t keyPtr, size_t *
 
     return foundValues;
 }
-
-#if 0
-void **hashmap_find_derefed_values_by_key(HashMap *hashMap, sized_ptr_t keyPtr, size_t *outNumFoundValues)
-{
-    size_t numBuckets;
-    size_t bucketIdx;
-    uint64_t fastHashValue;
-
-    Multi64Hashes keyHashes;
-
-    void **foundValues;
-    size_t numFoundValues = 0;
-    size_t maxKeyValues = 128;
-
-    *outNumFoundValues = 0;
-
-    calculate_multi_hashes(keyPtr, &keyHashes);
-    fastHashValue = keyHashes.fastHash;
-
-    numBuckets = hashMap->numBuckets;
-
-    bucketIdx = hash_to_bucket_idx(numBuckets, fastHashValue);
-
-    HashItem *bucket;
-
-    bucket = hashMap->buckets[ bucketIdx ];
-    if ( unlikely( bucket == NULL ) )
-        return NULL;
-
-    KeyValue *keyValues = je_malloc( sizeof(KeyValue) * maxKeyValues );
-
-    HashItem *curBucketItem;
-
-    size_t keyValuesIdx = 0;
-
-    // This is expensive when a lot of bucket items match the key.
-    //   Keep everything hot, walk the buckets and extract the members, then compare.
-    for( curBucketItem = bucket; curBucketItem != NULL; curBucketItem = curBucketItem->next )
-    {
-        KeyValue thisKeyValue = { .keyHashes = curBucketItem->keyHashes, .value = *( (void**)curBucketItem->data) };
-        keyValues[keyValuesIdx++] = thisKeyValue;
-
-        if ( unlikely(keyValuesIdx >= maxKeyValues - 1 ) )
-        {
-            maxKeyValues *= 8;
-            keyValues = je_realloc(keyValues, sizeof(KeyValue) * maxKeyValues);
-        }
-    }
-    size_t numKeyValues = keyValuesIdx;
-
-    foundValues = je_malloc( sizeof(void*) * numKeyValues );
-
-    for ( keyValuesIdx =0; keyValuesIdx < numKeyValues; keyValuesIdx++)
-    {
-        KeyValue thisKeyValue = keyValues[ keyValuesIdx ];
-
-        if ( multi64_hashes_is_same( keyHashes, thisKeyValue.keyHashes ) )
-        {
-            foundValues[numFoundValues] = thisKeyValue.value;
-            numFoundValues += 1;
-
-        }
-    }
-
-    je_free(keyValues);
-
-    if ( unlikely( numFoundValues == 0 ) )
-    {
-        je_free(foundValues);
-        foundValues = NULL;
-    }
-    else
-    {
-        foundValues = je_realloc(foundValues, numFoundValues * sizeof(HashItem*));
-    }
-
-    *outNumFoundValues = numFoundValues;
-
-    return foundValues;
-}
-
-void **hashmap_find_derefed_values_by_keyhashes(HashMap *hashMap, Multi64Hashes keyHashes, size_t *outNumFoundValues)
-{
-    size_t numBuckets;
-    size_t bucketIdx;
-    uint64_t fastHashValue;
-
-    void **foundValues;
-    size_t numFoundValues = 0;
-    size_t maxKeyValues = 128;
-
-    *outNumFoundValues = 0;
-
-    fastHashValue = keyHashes.fastHash;
-
-    numBuckets = hashMap->numBuckets;
-
-    bucketIdx = hash_to_bucket_idx(numBuckets, fastHashValue);
-
-    HashItem *bucket;
-
-    bucket = hashMap->buckets[ bucketIdx ];
-    if ( unlikely( bucket == NULL ) )
-        return NULL;
-
-    KeyValue *keyValues = je_malloc( sizeof(KeyValue) * maxKeyValues );
-
-    HashItem *curBucketItem;
-
-    size_t keyValuesIdx = 0;
-
-    // This is expensive when a lot of bucket items match the key.
-    //   Keep everything hot, walk the buckets and extract the members, then compare.
-    for( curBucketItem = bucket; curBucketItem != NULL; curBucketItem = curBucketItem->next )
-    {
-        KeyValue thisKeyValue = { .keyHashes = curBucketItem->keyHashes, .value = *( (void**)curBucketItem->data) };
-        keyValues[keyValuesIdx++] = thisKeyValue;
-
-        if ( unlikely(keyValuesIdx >= maxKeyValues - 1 ) )
-        {
-            maxKeyValues *= 8;
-            keyValues = je_realloc(keyValues, sizeof(KeyValue) * maxKeyValues);
-        }
-    }
-    size_t numKeyValues = keyValuesIdx;
-
-    foundValues = je_malloc( sizeof(void*) * numKeyValues );
-
-    for ( keyValuesIdx =0; keyValuesIdx < numKeyValues; keyValuesIdx++)
-    {
-        KeyValue thisKeyValue = keyValues[ keyValuesIdx ];
-
-        if ( multi64_hashes_is_same( keyHashes, thisKeyValue.keyHashes ) )
-        {
-            foundValues[numFoundValues] = thisKeyValue.value;
-            numFoundValues += 1;
-
-        }
-    }
-
-    je_free(keyValues);
-
-    if ( unlikely( numFoundValues == 0 ) )
-    {
-        je_free(foundValues);
-        foundValues = NULL;
-    }
-    else
-    {
-        foundValues = je_realloc(foundValues, numFoundValues * sizeof(HashItem*));
-    }
-
-    *outNumFoundValues = numFoundValues;
-
-    return foundValues;
-}
-
-void **hashmap_find_values_by_keyhashes(HashMap *hashMap, Multi64Hashes keyHashes, size_t *outNumFoundValues)
-{
-    size_t numBuckets;
-    size_t bucketIdx;
-    uint64_t fastHashValue;
-
-    void **foundValues;
-    size_t maxFoundValues = 128;
-    size_t numFoundValues = 0;
-
-    *outNumFoundValues = 0;
-
-    fastHashValue = keyHashes.fastHash;
-
-    numBuckets = hashMap->numBuckets;
-
-    bucketIdx = hash_to_bucket_idx(numBuckets, fastHashValue);
-
-    HashItem *bucket;
-
-    bucket = hashMap->buckets[ bucketIdx ];
-    if ( unlikely( bucket == NULL ) )
-        return NULL;
-
-    foundValues = je_malloc( sizeof(void*) * maxFoundValues );
-
-    size_t maxKeyValues = 128;
-    KeyValue *keyValues = je_malloc( sizeof(KeyValue) * maxFoundValues );
-
-    HashItem *curBucketItem;
-
-    size_t keyValuesIdx = 0;
-
-    for( curBucketItem = bucket; curBucketItem != NULL; curBucketItem = curBucketItem->next )
-    {
-        KeyValue thisKeyValue = { .keyHashes = curBucketItem->keyHashes, .value = curBucketItem->data };
-        keyValues[keyValuesIdx++] = thisKeyValue;
-
-        if ( unlikely(keyValuesIdx >= maxKeyValues - 1 ) )
-        {
-            maxKeyValues *= 8;
-            keyValues = je_realloc(keyValues, sizeof(KeyValue) * maxKeyValues);
-        }
-    }
-    size_t numKeyValues = keyValuesIdx;
-
-    for ( keyValuesIdx =0; keyValuesIdx < numKeyValues; keyValuesIdx++)
-    {
-        KeyValue thisKeyValue = keyValues[ keyValuesIdx ];
-
-        if ( multi64_hashes_is_same( keyHashes, thisKeyValue.keyHashes ) )
-        {
-            numFoundValues += 1;
-
-            if ( unlikely( numFoundValues >= maxFoundValues ) )
-            {
-                maxFoundValues *= 8;
-                foundValues = je_realloc(foundValues, maxFoundValues * sizeof(HashItem*));
-            }
-
-            foundValues[numFoundValues - 1] = thisKeyValue.value;
-        }
-    }
-
-
-    je_free(keyValues);
-
-    if ( unlikely( numFoundValues == 0 ) )
-    {
-        je_free(foundValues);
-        foundValues = NULL;
-    }
-    else
-    {
-        foundValues = je_realloc(foundValues, numFoundValues * sizeof(HashItem*));
-    }
-
-    *outNumFoundValues = numFoundValues;
-
-    return foundValues;
-}
-#endif
 
 HashItem **hashmap_get_all_items(HashMap *hashMap, size_t *outNumItems)
 {
@@ -1711,85 +1024,6 @@ uint64_t *hashmap_get_all_fasthashes(HashMap *hashMap, size_t *outNumFastHashes)
     return ret;
 }
 
-#if 0
-// Returns the old item for late free
-HashItem *hashmap_swap_item_by_keyhashes(HashMap *hashMap, Multi64Hashes keyHashes, HashItem *newItem)
-{
-    size_t numBuckets;
-    size_t bucketIdx;
-    uint64_t fastHashValue;
-
-    fastHashValue = keyHashes.fastHash;
-
-    numBuckets = hashMap->numBuckets;
-
-    //printf("fastHash for %s is %lu\n", data, fastHashValue);
-
-    bucketIdx = hash_to_bucket_idx(numBuckets, fastHashValue);
-
-    //printf("Checking bucket id %d\n", bucketIdx);
-
-    HashItem *bucket;
-
-    pthread_mutex_lock( hashMap->mutex );
-
-    bucket = hashMap->buckets[ bucketIdx ];
-    if ( unlikely(bucket == NULL ) )
-    {
-        pthread_mutex_unlock( hashMap->mutex );
-        return NULL;
-    }
-
-    HashItem *prevItem = NULL;
-    HashItem *curBucketItem;
-
-    for( curBucketItem = bucket; curBucketItem != NULL; prevItem = curBucketItem , curBucketItem = curBucketItem->next )
-    {
-        if ( multi64_hashes_is_same( keyHashes, curBucketItem->keyHashes ) )
-        {
-            // Copy the ->next value so we don't break the chain
-            newItem->next = curBucketItem->next;
-            if ( prevItem == NULL )
-            {
-                // Replace the bucket head with our item
-                hashMap->buckets[ bucketIdx] = newItem;
-            }
-            else
-            {
-                // Otherwise, we are in the chain. Swap on the previous node
-                prevItem->next = newItem;
-
-                if ( unlikely(prevItem->next != newItem->next) )
-                {
-                    // If prevItem->next == NULL, OK - Case where insert happened during our swap, and hit our value
-                    if ( prevItem->next != NULL )
-                    {
-                        if ( newItem->next == NULL ) // Somebody inserted on the old item, correcct the insert
-                            newItem->next = prevItem->next;
-                        else
-                        {
-                            fprintf(stderr, "Panic! Tried to swap a hash item, and BOTH the old and new pointer got different inserts. need to write code to merge. Records have been lost.\n");
-                        }
-                    }
-
-                } // End thread safety
-            }
-
-            // Update tail to our new item, if needed
-            if ( hashMap->bucketTails[ bucketIdx] == curBucketItem || hashMap->bucketTails[ bucketIdx] == NULL)
-                hashMap->bucketTails[ bucketIdx] = newItem;
-
-            pthread_mutex_unlock( hashMap->mutex );
-            return curBucketItem;
-        }
-
-    }
-
-    pthread_mutex_unlock( hashMap->mutex );
-    return NULL;
-}
-#endif
-
 HashItem *hashmap_swap_item_by_fasthash(HashMap *hashMap, uint64_t fastHashValue, HashItem *newItem)
 {
     size_t numBuckets;
@@ -1942,6 +1176,7 @@ bool hashmap_swap_item_by_olditem(HashMap *hashMap, HashItem *oldItem, HashItem 
 
 }
 
+#if 0
 static size_t find_uint64_in_list3(uint64_t needle, uint64_t *haystack, size_t numItems, bool *outDidFind)
 {
     for ( size_t idx=0 ; idx < numItems; idx++ )
@@ -1957,235 +1192,6 @@ static size_t find_uint64_in_list3(uint64_t needle, uint64_t *haystack, size_t n
 
     return 0;
 }
-
-#if 0
-Multi64Hashes_SplitBuckets * hashmap_splitbuckets_create( HashMap *hashMap, Multi64Hashes *allKeyHashes, size_t numKeyHashes)
-{
-    size_t numBuckets;
-
-    numBuckets = hashMap->numBuckets;
-
-    Multi64Hashes_SplitBuckets *ret;
-
-    ret = je_malloc( sizeof(Multi64Hashes_SplitBuckets) );
-
-    size_t numSplitBuckets = 0;
-    size_t maxHashesByBuckets = numKeyHashes > HASHMAP_MULTI64_SPLITHASHES_DEFAULT_MAX_BUCKETS ? HASHMAP_MULTI64_SPLITHASHES_DEFAULT_MAX_BUCKETS : numKeyHashes;
-
-
-    ret->byBuckets = je_malloc( sizeof( Multi64Hashes_ByBucket) * maxHashesByBuckets);
-
-    ret->numSplitBuckets = 0;
-
-
-    size_t *bucketIdxToHashesByBucketIdx;
-
-    bucketIdxToHashesByBucketIdx = je_malloc( sizeof(size_t) * maxHashesByBuckets );
-
-
-    for ( size_t i=0; i < numKeyHashes; i++ )
-    {
-        uint64_t bucketIdx;
-
-        Multi64Hashes theseHashes;
-
-        theseHashes = allKeyHashes[i];
-
-        bucketIdx = hash_to_bucket_idx(numBuckets, theseHashes.fastHash);
-
-        bool foundIt = false;
-        size_t existingHashesByBucketIdx;
-
-        existingHashesByBucketIdx = find_uint64_in_list3(bucketIdx, bucketIdxToHashesByBucketIdx, numSplitBuckets, & foundIt);
-
-        if ( !foundIt )
-        {
-            if ( numSplitBuckets + 1 >= maxHashesByBuckets )
-            {
-                maxHashesByBuckets <<= 2;
-
-                ret->byBuckets = je_realloc( ret->byBuckets, sizeof(Multi64Hashes_ByBucket) * maxHashesByBuckets);
-                bucketIdxToHashesByBucketIdx = je_realloc( bucketIdxToHashesByBucketIdx, sizeof(size_t) * maxHashesByBuckets);
-
-            }
-
-            Multi64Hashes_ByBucket *newBucket;
-
-            newBucket = &  ret->byBuckets [ numSplitBuckets ];
-
-            newBucket->numHashes = 1;
-            newBucket->maxHashes = HASHMAP_MULTI64_DEFAULT_MAX_IN_BUCKET;
-            newBucket->bucketIdx = bucketIdx;
-
-            newBucket->hashes    = je_malloc( sizeof(Multi64Hashes) * HASHMAP_MULTI64_DEFAULT_MAX_IN_BUCKET );
-
-            newBucket->hashes[0] = theseHashes;
-
-            bucketIdxToHashesByBucketIdx[ numSplitBuckets ] = bucketIdx;
-
-            numSplitBuckets++;
-
-        }
-
-        else
-        {
-            Multi64Hashes_ByBucket *existingBucket;
-
-            existingBucket = & ret->byBuckets[ existingHashesByBucketIdx ];
-
-            size_t existingNumHashes;
-
-            existingNumHashes = existingBucket->numHashes;
-
-            if ( existingNumHashes + 1 >= existingBucket->maxHashes )
-            {
-                size_t newMaxHashes;
-
-                newMaxHashes = existingBucket->maxHashes << 2;
-
-                existingBucket->maxHashes = newMaxHashes;
-                existingBucket->hashes    = je_realloc( existingBucket->hashes, sizeof(Multi64Hashes) * newMaxHashes );
-
-            }
-
-            existingBucket->hashes[ existingNumHashes ] = theseHashes;
-
-            existingBucket->numHashes++;
-
-        }
-
-    } // for each keyhash
-
-    je_free( bucketIdxToHashesByBucketIdx );
-
-    ret->numSplitBuckets = numSplitBuckets;
-
-    return ret;
-}
-
-void hashmap_splitbuckets_destroy( Multi64Hashes_SplitBuckets *splitBuckets )
-{
-    size_t numSplitBuckets = splitBuckets->numSplitBuckets;
-
-    for ( size_t i=0; i < numSplitBuckets; i++ )
-    {
-        Multi64Hashes_ByBucket *thisBucket;
-
-        thisBucket = & splitBuckets->byBuckets[i];
-
-        je_free(thisBucket->hashes);
-    }
-
-    je_free( splitBuckets->byBuckets );
-
-    je_free( splitBuckets );
-
-}
-
-// TODO: Write a version of this method / operation that retains the original order, so it can be used for join alignment
-
-void **hashmap_splitbuckets_find_derefed_values_by_keyhashes(HashMap *hashMap, Multi64Hashes_SplitBuckets *splitBuckets, size_t *outNumFoundValues)
-{
-
-    size_t numSplitBuckets;
-    size_t bucketIdx;
-
-    void **foundValues = NULL;
-    size_t maxFoundValuesSize;
-
-    size_t numFoundValues = 0;
-    size_t maxKeyValues = 128;
-
-    *outNumFoundValues = 0;
-
-    KeyValue *keyValues = je_malloc( sizeof(KeyValue) * maxKeyValues );
-
-
-    numSplitBuckets = splitBuckets->numSplitBuckets;
-
-    Multi64Hashes_ByBucket *hashesByBuckets;
-
-    hashesByBuckets = splitBuckets->byBuckets;
-
-
-    for ( size_t byBucketIdx = 0; byBucketIdx < numSplitBuckets; byBucketIdx++ )
-    {
-
-        Multi64Hashes_ByBucket hashesByThisBucket = hashesByBuckets[ byBucketIdx ];
-
-
-        bucketIdx = hashesByThisBucket.bucketIdx;
-
-        HashItem *bucket;
-
-        bucket = hashMap->buckets[ bucketIdx ];
-        if ( unlikely( bucket == NULL ) )
-            continue;
-
-
-        HashItem *curBucketItem;
-
-        size_t keyValuesIdx = 0;
-
-        // This is expensive when a lot of bucket items match the key.
-        //   Keep everything hot, walk the buckets and extract the members, then compare.
-        for( curBucketItem = bucket; curBucketItem != NULL; curBucketItem = curBucketItem->next )
-        {
-            KeyValue thisKeyValue = { .keyHashes = curBucketItem->keyHashes, .value = *( (void**)curBucketItem->data) };
-            keyValues[keyValuesIdx++] = thisKeyValue;
-
-            if ( unlikely(keyValuesIdx >= maxKeyValues - 1 ) )
-            {
-                maxKeyValues <<= 3;
-                keyValues = je_realloc(keyValues, sizeof(KeyValue) * maxKeyValues);
-            }
-        }
-        size_t numKeyValues = keyValuesIdx;
-
-        if ( foundValues == NULL )
-        {
-            maxFoundValuesSize = numKeyValues * 1.2 * numSplitBuckets; // Assume we will be about even across hashes, + 20%
-            foundValues = je_malloc( sizeof(void*) * maxFoundValuesSize );
-        }
-        else if ( numFoundValues + numKeyValues >= maxFoundValuesSize )
-        {
-            maxFoundValuesSize = (maxFoundValuesSize + numKeyValues) * 1.2;
-            foundValues = je_realloc( foundValues, sizeof(void*) * maxFoundValuesSize);
-        }
-
-        for ( keyValuesIdx =0; keyValuesIdx < numKeyValues; keyValuesIdx++)
-        {
-            KeyValue thisKeyValue = keyValues[ keyValuesIdx ];
-
-            if ( multi64_in_list( thisKeyValue.keyHashes, hashesByThisBucket.hashes, hashesByThisBucket.numHashes ) )
-            {
-                foundValues[numFoundValues] = thisKeyValue.value;
-                numFoundValues += 1;
-
-            }
-        }
-
-
-    }
-
-    je_free(keyValues);
-
-
-    if ( unlikely( numFoundValues == 0 ) )
-    {
-        je_free(foundValues);
-        foundValues = NULL;
-    }
-    else
-    {
-        foundValues = je_realloc(foundValues, numFoundValues * sizeof(HashItem*));
-    }
-
-    *outNumFoundValues = numFoundValues;
-
-    return foundValues;
-}
-
 #endif
 
 // vim: set ts=4 st=4 sw=4 expandtab

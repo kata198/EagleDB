@@ -95,13 +95,6 @@ void hashitem_destroy(HashItem *hashItem);
 EagleDumpItem *hashitem_dump(HashItem *hashItem);
 HashItem *hashitem_load(EagleDumpItem *dumpItem);
 
-void calculate_multi_hashes(sized_ptr_t dataPtr, Multi64Hashes *out);
-bool multi64_in_list(Multi64Hashes needle, Multi64Hashes *haystack, size_t numHaystackItems);
-size_t find_multi64_in_list(Multi64Hashes needle, Multi64Hashes *haystack, size_t numHaystackItems, bool *outFoundIt);
-
-void hashitem_calculate_hashes(HashItem *hashItem);
-bool hashitem_is_same_hash(const HashItem *hashItem, const Multi64Hashes otherHash);
-
 typedef struct _HashMap_Struct
 {
     size_t numBuckets;
@@ -167,16 +160,6 @@ bool hashmap_swap_item_by_olditem(HashMap *hashMap, HashItem *oldItem, HashItem 
 HashItem* hashmap_remove_by_fasthash(HashMap *hashMap, uint64_t fastHash);
 //HashItem** hashmap_remove_by_many_hashes_and_uint64_values(HashMap *hashMap, size_t bucketIdx, Multi64Hashes *keyHashes, size_t numKeyHashes, uint64_t_list uint64Values, size_t *outNumFoundChains);
 HashItem* hashmap_remove(HashMap *hashMap, sized_ptr_t keyPtr, bytes_t *value);
-
-uint64_t fnv1a_64(const void *data, size_t length);
-
-#define FAST_HASH_FUNC fnv1a_64
-//#define FAST_HASH_FUNC(_data, _length) (fnv1a_64((_data), (_length)))
-
-uint64_t fnv1a_64_sptr(sized_ptr_t dataPtr);
-#define FAST_HASH_FUNC_SPTR         fnv1a_64_sptr
-//#define FAST_HASH_FUNC_SPTR(_sptr) (fnv1a_64_sptr((_sptr)) )
-
 
 ///////////////// SPLIT BUCKETS /////////////////
 #define HASHMAP_MULTI64_DEFAULT_MAX_IN_BUCKET 16

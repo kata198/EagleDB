@@ -46,6 +46,8 @@ SPDX-License-Identifier: GPL-2.0-only
 #include "EagleRBTree_unsigned_with0.h"
 #include "EagleRBTree_multi64hash.h"
 
+#include "eagle_hash.h"
+
 #include "HashMap.h"
 #include "ChainMap.h"
 
