@@ -50,8 +50,6 @@ SPDX-License-Identifier: GPL-2.0-only
 
 #include "HashMap.h"
 
-//#define CONVERT_FROM_OLD_FORMAT 1
-
 struct _ChainMap_Struct;
 
 typedef struct _ChainItem_Struct
@@ -104,11 +102,7 @@ EagleDumpItem *chainmap_dump(ChainMap *chainMap);
 ChainMap *chainmap_load(EagleDumpItem *dumpItem, size_t numBuckets);
 
 EagleDumpItem *chainitem_dump(ChainItem *chainItem);
-#ifdef CONVERT_FROM_OLD_FORMAT
-ChainItem *chainitem_load(EagleDumpItem *dumpItem, Multi64Hashes *outHashes);
-#else
 ChainItem *chainitem_load(EagleDumpItem *dumpItem);
-#endif
 
 ChainMap *chainmap_copy_and_expand_buckets(ChainMap *oldChainMap, size_t newNumBuckets);
 

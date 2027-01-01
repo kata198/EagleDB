@@ -229,11 +229,7 @@ EagleDumpItem *chainitem_dump(ChainItem *chainItem)
     return chainItemForDump;
 }
 
-#ifdef CONVERT_FROM_OLD_FORMAT
-ChainItem *chainitem_load(EagleDumpItem *dumpItem, Multi64Hashes *outHashes)
-#else
 ChainItem *chainitem_load(EagleDumpItem *dumpItem)
-#endif
 {
     //size_t dumpSize = dumpItem->numBytes;
     char *dumpItemBytesPtr = dumpItem->bytes;
@@ -251,13 +247,6 @@ ChainItem *chainitem_load(EagleDumpItem *dumpItem)
 
     chainItem->next = NULL;
 
-    #ifdef CONVERT_FROM_OLD_FORMAT
-// TODO: CURRENTLY WE READ THE MULTI64 HASHES TO CONVERT FROM OLD DATA
-    memcpy(outHashes, dumpItemBytesPtr, sizeof(Multi64Hashes));
-    dumpItemBytesPtr += sizeof(Multi64Hashes);
-    #endif
-
-    // TODO: Align the memcpy by always allocating and reading 64-bit aligned data
     chainItem->dataSize = dataSize;
 
     memcpy(chainItem->data, dumpItemBytesPtr, dataSizeAligned);
@@ -407,46 +396,6 @@ EagleDumpItem *chainmap_dump(ChainMap *chainMap)
 }
 
 
-#ifdef CONVERT_FROM_OLD_FORMAT
-
-ChainMap *chainmap_load(EagleDumpItem *dumpItem, size_t numBuckets)
-{
-    ChainMap *hashMap;
-
-    // Alocate our result
-    hashMap = chainmap_create(numBuckets);
-
-    char *dumpItemBytesPtr = dumpItem->bytes;
-
-    size_t numItems;
-
-    // Extract our number of items
-    memcpy(&numItems, dumpItemBytesPtr, sizeof(size_t));
-    dumpItemBytesPtr += sizeof(size_t);
-
-    ChainItem *curChainItem;
-
-    for( size_t i=0; i < numItems; i++ )
-    {
-        EagleDumpItem *curItemDump;
-
-        curItemDump = (EagleDumpItem*) dumpItemBytesPtr;
-        dumpItemBytesPtr += align_size64(EAGLEDUMP_OFFSET_BYTES + curItemDump->numBytes);
-
-        Multi64Hashes theseHashes;
-
-        curChainItem = chainitem_load(curItemDump, &theseHashes);
-
-        // TODO: Probably should move this into its own loop, and collect all the items in a HashItem ** for cache locality reasons
-        chainmap_insert_item_nolock(hashMap, curChainItem, theseHashes);
-    }
-
-
-    return hashMap;
-}
-
-#else
-
 /* take numBuckets as arg when loading so this can be configured and redone on startup */
 ChainMap *chainmap_load(EagleDumpItem *dumpItem, size_t numBuckets)
 {
@@ -495,8 +444,6 @@ ChainMap *chainmap_load(EagleDumpItem *dumpItem, size_t numBuckets)
 
     return chainMap;
 }
-
-#endif
 
 
 #if 0 // unused

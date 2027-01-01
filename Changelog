@@ -8,8 +8,16 @@ any query in EagleSQL, whereas sqlite3 requires a LIMIT.
 * Fix all memory leaks that shipped with release: full webstore run now
 completes with no footprint growth.
 * Memory tweaks and otherwise
-* 3.4% performance improvement so far against 2.0.0 on total webstore, and 20%
-improvement in total test suite runtime
+* Performance improvements - to be measured upon release
+
+* Massive improvements to ChainMap, Bytes index, and several calculations, DB size has
+shrunk, performance increased. Non-indexed joins got a performance boost.
+Non-indexed full webstore run now runs faster than indexed runs on other
+databases. Wow.
+	Data format has changed, see git log for conversion instructions
+	Test Data regenerated. Remove loaded_webstore.db and
+	loaded_webstore__noindexes.db from tests/test_databases so they will be
+	unzipped fresh from the checked-in .gz versions
 
 
 Dec 30 2026
