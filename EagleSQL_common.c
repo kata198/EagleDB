@@ -2049,12 +2049,15 @@ static void print_select_results(EagleTableRecord_Field **rows, size_t numRows,
     numberBuff[32] = 0; // pre-null terminate
 
     if (numRows == 0 || rows == NULL) {
+        #if 0
         #ifndef OUTPUT_LIKE_SQLITE3
           pt_print_client_output( sized_ptr_t_create("No Results\n", 11));
         #endif
+        printf(" PRINT_NUM_ROWS_RETURNED=%d\n", PRINT_NUM_ROWS_RETURNED );
         if ( PRINT_NUM_ROWS_RETURNED )
           pt_print_client_error(PT_STATSTR("No Results\n") );
         return;
+        #endif
     }
 
     for (row = 0; row < numRows; row++)
@@ -3003,6 +3006,10 @@ static int executeSelect(EagleDB *db, sized_ptr_t cmd, char **bigBuffer, EagleSe
             }
 
             eagle_search_result_free(searchResult);
+        }
+        else if ( PRINT_NUM_ROWS_RETURNED )
+        {
+          pt_print_client_error(PT_STATSTR("\n=====(0 rows returned.)=====\n"));
         }
 
     }
