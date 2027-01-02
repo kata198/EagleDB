@@ -349,7 +349,7 @@ void *worker_search(void *args)
         sortByFieldData[0] = eagle_sort_by_field_create_from_hashed_field( eagle_query_component_field_hashed_create_full(swArgs.tableName, PRECALC_FAST_HASH_CONST_USERS,
                                     sized_ptr_t_create("age", 3), PRECALC_FAST_HASH_CONST_AGE,
                                     PRECALC_FAST_HASH_CONST_USERS, // useTableNAmeHash
-                                    EAGLE_QUERY_COMPONENT_AGGREGATE_NORMAL).asFieldHashed, sortDescending);
+                                    EAGLE_QUERY_COMPONENT_AGGREGATE_NORMAL).asFieldHashed, EAGLE_QUERY_COMPONENT_AGGREGATE_NORMAL, sortDescending);
 
         *sortByFieldsPtr = eagle_sort_by_field_list_create( 1, sortByFieldData );
     }

@@ -1,7 +1,7 @@
 /********************************************************************************
     Eagle/EagleDB/EagleSQL -- EagleTableFieldMap.c
 
-    Copyright (c) 2026 Timothy Savannah
+    Copyright (c) 2026, 2027 Timothy Savannah
 
     This program is free software; you can redistribute it and/or modify
     it under the terms of the GNU General Public License as published by
@@ -34,6 +34,7 @@ SPDX-License-Identifier: GPL-2.0-only
 #include "EagleTypes.h"
 #include "EagleAlign.h"
 
+#include "EagleQueryComponent.h"
 #include "EagleTableFieldMap.h"
 
 #include "jemalloc_or_slow.h"
@@ -160,13 +161,14 @@ void eagle_tablefield_map_destroy(EagleTableFieldMap *tableFieldMap)
     {
         je_free( tableFieldLists[i].fieldNameFastHashes );
         je_free( tableFieldLists[i].fillTheseFieldIdxs );
+        je_free( tableFieldLists[i].aggregateTypes );
     }
 
     je_free(tableFieldMap); // all other pointers allocated here
 }
 
 
-void eagle_tablefield_map_insert( EagleTableFieldMap *tableFieldMap, uint64_t tableNameFastHash, uint64_t fieldNameFastHash)
+void eagle_tablefield_map_insert( EagleTableFieldMap *tableFieldMap, uint64_t tableNameFastHash, uint64_t fieldNameFastHash, EagleQueryComponent_AggregateType aggregateType)
 {
     uint32_t numTables;
 
@@ -194,9 +196,11 @@ void eagle_tablefield_map_insert( EagleTableFieldMap *tableFieldMap, uint64_t ta
         // Both are part of the same allocation, so expansion can occur if need be
         tableFieldLists[numTables].fieldNameFastHashes = je_calloc( maxFields, sizeof(uint64_t));
         tableFieldLists[numTables].fillTheseFieldIdxs  = je_calloc( maxFields, sizeof(uint32_t)); // Always a multiple of 2, so no need to align to 64-bit
+        tableFieldLists[numTables].aggregateTypes      = je_calloc( maxFields, sizeof(EagleQueryComponent_AggregateType) );
 
         tableFieldLists[numTables].fieldNameFastHashes[0] = fieldNameFastHash;
         tableFieldLists[numTables].fillTheseFieldIdxs[0] = tableFieldMap->totalNumComponents++;
+        tableFieldLists[numTables].aggregateTypes[0]     = aggregateType;
 
         tableFieldMap->allTableFastHashes[numTables] = tableNameFastHash;
 
@@ -222,15 +226,18 @@ void eagle_tablefield_map_insert( EagleTableFieldMap *tableFieldMap, uint64_t ta
 
             thisItemPtr->fieldNameFastHashes = je_realloc( thisItemPtr->fieldNameFastHashes, sizeof(uint64_t) * newMaxFields  );
             thisItemPtr->fillTheseFieldIdxs = je_realloc( thisItemPtr->fillTheseFieldIdxs, sizeof(uint32_t) * newMaxFields );
+            thisItemPtr->aggregateTypes = je_realloc( thisItemPtr->aggregateTypes, sizeof(EagleQueryComponent_AggregateType) * newMaxFields );
 
             memzero64( ((char*)thisItemPtr->fieldNameFastHashes) + sizeof(uint64_t) * oldMaxFields, sizeof(uint64_t) * (newMaxFields - oldMaxFields) );
             memzero64( ((char*)thisItemPtr->fillTheseFieldIdxs) +  sizeof(uint32_t) * oldMaxFields, sizeof(uint32_t) * (newMaxFields - oldMaxFields) ); // max is always a multiple of 2, so this aligns with 64
+            memset( ((char*)thisItemPtr->aggregateTypes) +  sizeof(EagleQueryComponent_AggregateType) * oldMaxFields, 0x0, sizeof(EagleQueryComponent_AggregateType) * (newMaxFields - oldMaxFields) );
 
             thisItemPtr->maxFields = newMaxFields;
         }
 
         thisItemPtr->fieldNameFastHashes[numFields] = fieldNameFastHash;
         thisItemPtr->fillTheseFieldIdxs[numFields] = tableFieldMap->totalNumComponents++;
+        thisItemPtr->aggregateTypes[numFields]     = aggregateType;
 
         thisItemPtr->numFields++;
 
@@ -240,7 +247,7 @@ void eagle_tablefield_map_insert( EagleTableFieldMap *tableFieldMap, uint64_t ta
     tableFieldMap->numTables = numTables;
 }
 
-void eagle_tablefield_map_insert_unique( EagleTableFieldMap *tableFieldMap, uint64_t tableNameFastHash, uint64_t fieldNameFastHash)
+void eagle_tablefield_map_insert_unique( EagleTableFieldMap *tableFieldMap, uint64_t tableNameFastHash, uint64_t fieldNameFastHash, EagleQueryComponent_AggregateType aggregateType)
 {
     uint32_t numTables;
 
@@ -268,9 +275,11 @@ void eagle_tablefield_map_insert_unique( EagleTableFieldMap *tableFieldMap, uint
         // Both are part of the same allocation, so expansion can occur if need be
         tableFieldLists[numTables].fieldNameFastHashes = je_calloc( maxFields,  sizeof(uint64_t) );
         tableFieldLists[numTables].fillTheseFieldIdxs  = je_calloc( maxFields,  sizeof(uint32_t) ); // max is always a multiple of 2, so this aligns
+        tableFieldLists[numTables].aggregateTypes      = je_calloc( maxFields,  sizeof(EagleQueryComponent_AggregateType) ); // max is always a multiple of 2, so this aligns
 
         tableFieldLists[numTables].fieldNameFastHashes[0] = fieldNameFastHash;
         tableFieldLists[numTables].fillTheseFieldIdxs[0] = tableFieldMap->totalNumComponents++;
+        tableFieldLists[numTables].aggregateTypes[0] = aggregateType;
 
         tableFieldMap->allTableFastHashes[numTables] = tableNameFastHash;
 
@@ -302,16 +311,19 @@ void eagle_tablefield_map_insert_unique( EagleTableFieldMap *tableFieldMap, uint
             newMaxFields = thisItemPtr->maxFields << 1;
 
             thisItemPtr->fieldNameFastHashes = je_realloc( thisItemPtr->fieldNameFastHashes, sizeof(uint64_t) * newMaxFields );
-            thisItemPtr->fillTheseFieldIdxs = je_realloc( thisItemPtr->fillTheseFieldIdxs, sizeof(uint32_t) * newMaxFields ); // Max is always a multiple of 2 for alignment 32->64
+            thisItemPtr->fillTheseFieldIdxs  = je_realloc( thisItemPtr->fillTheseFieldIdxs, sizeof(uint32_t) * newMaxFields ); // Max is always a multiple of 2 for alignment 32->64
+            thisItemPtr->aggregateTypes      = je_realloc( thisItemPtr->aggregateTypes, sizeof(EagleQueryComponent_AggregateType) * newMaxFields ); // Max is always a multiple of 2 for alignment 32->64
 
             memzero64( & thisItemPtr->fieldNameFastHashes[ oldMaxFields ], sizeof(uint64_t) * (newMaxFields - oldMaxFields) );
             memzero64( & thisItemPtr->fillTheseFieldIdxs[ oldMaxFields ], sizeof(uint32_t) * (newMaxFields - oldMaxFields) );
+            memset( ((char*)thisItemPtr->aggregateTypes) +  sizeof(EagleQueryComponent_AggregateType) * oldMaxFields, 0x0, sizeof(EagleQueryComponent_AggregateType) * (newMaxFields - oldMaxFields) );
 
             thisItemPtr->maxFields = newMaxFields;
         }
 
         thisItemPtr->fieldNameFastHashes[numFields] = fieldNameFastHash;
         thisItemPtr->fillTheseFieldIdxs[numFields] = tableFieldMap->totalNumComponents++;
+        thisItemPtr->aggregateTypes[numFields] = aggregateType;
 
         thisItemPtr->numFields++;
 
@@ -366,17 +378,20 @@ void      eagle_tablefield_map_union_unique( EagleTableFieldMap *destMap, EagleT
 
         uint64_t tableNameFastHash;
         uint64_t *fieldNameFastHashes;
+        EagleQueryComponent_AggregateType *aggregateTypes;
+
         uint32_t numFields;
 
         tableNameFastHash  = tableItem.tableNameFastHash;
-
         fieldNameFastHashes  = tableItem.fieldNameFastHashes;
+
+        aggregateTypes = tableItem.aggregateTypes;
 
         numFields  = tableItem.numFields;
 
         for ( uint32_t fieldNum=0; fieldNum < numFields; fieldNum++ )
         {
-            eagle_tablefield_map_insert_unique( destMap, tableNameFastHash, fieldNameFastHashes[fieldNum] );
+            eagle_tablefield_map_insert_unique( destMap, tableNameFastHash, fieldNameFastHashes[fieldNum], aggregateTypes[fieldNum] );
         }
 
     }
@@ -392,6 +407,16 @@ uint32_t eagle_tablefield_map_find_field_fill_idx( EagleTableFieldMap *tableFiel
 
 }
 
+uint32_t eagle_tablefield_map_find_field_fill_idx_with_aggregatetype( EagleTableFieldMap *tableFieldMap, uint64_t tableNameFastHash, uint64_t fieldNameFastHash, EagleQueryComponent_AggregateType aggregateType, bool *outFoundIt )
+{
+    EagleTableFieldMap_Item tableItem;
+
+    tableItem = eagle_tablefield_map_get_all_for_table( tableFieldMap, tableNameFastHash );
+
+    return eagle_tablefield_map_item_find_field_fill_idx_with_aggregatetype ( tableItem, fieldNameFastHash, aggregateType, outFoundIt );
+
+}
+
 uint32_t eagle_tablefield_map_item_find_field_fill_idx( EagleTableFieldMap_Item tableFieldMapItem, uint64_t fieldNameFastHash, bool *outFoundIt )
 {
     uint32_t fieldFillIdx;
@@ -402,3 +427,42 @@ uint32_t eagle_tablefield_map_item_find_field_fill_idx( EagleTableFieldMap_Item 
     return tableFieldMapItem.fillTheseFieldIdxs[ fieldFillIdx ];
 
 }
+
+uint32_t eagle_tablefield_map_item_find_field_fill_idx_with_aggregatetype( EagleTableFieldMap_Item tableFieldMapItem, uint64_t fieldNameFastHash, EagleQueryComponent_AggregateType aggregateType, bool *outFoundIt )
+{
+    uint32_t fieldFillIdx;
+
+
+    uint32_t nextStartIdx = 0;
+
+    while ( nextStartIdx < tableFieldMapItem.numFields )
+    {
+    //fieldFillIdx = find_uint64_in_aligned_list( fieldNameFastHash, tableFieldMapItem.fieldNameFastHashes, tableFieldMapItem.maxFields, outFoundIt );
+        fieldFillIdx = find_uint64_in_smalllist5 ( fieldNameFastHash, & tableFieldMapItem.fieldNameFastHashes[nextStartIdx], tableFieldMapItem.numFields - nextStartIdx, outFoundIt );
+
+        if ( ! *outFoundIt )
+            return 0;
+
+        uint32_t realIdx;
+
+        realIdx = fieldFillIdx + nextStartIdx;
+
+        if ( likely(tableFieldMapItem.aggregateTypes[ realIdx ] == aggregateType ) )
+        {
+            //*outFoundIt = true; // already set
+            return tableFieldMapItem.fillTheseFieldIdxs[ realIdx ];
+        }
+
+        // We matched a field, but failed to match on the aggregate type... keep searching...
+        nextStartIdx += fieldFillIdx + 1;
+
+    }
+
+    // No match on both field name hash and aggregateType
+    *outFoundIt = false;
+    return 0;
+
+}
+
+
+// vim: set ts=4 sw=4 st=4 expandtab :

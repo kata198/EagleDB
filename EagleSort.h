@@ -32,6 +32,7 @@ SPDX-License-Identifier: GPL-2.0-only
 typedef struct
 {
     EagleQueryComponent_Field_Hashed fieldComponentHashed;
+    EagleQueryComponent_AggregateType aggregateType;
 
     bool sortDescending;
 
@@ -46,7 +47,7 @@ typedef struct
 } EagleSortBy_Field_List;
 
 
-EagleSortBy_Field   eagle_sort_by_field_create_from_hashed_field( EagleQueryComponent_Field_Hashed fieldComponent, bool sortDescending);
+EagleSortBy_Field   eagle_sort_by_field_create_from_hashed_field( EagleQueryComponent_Field_Hashed fieldComponent, EagleQueryComponent_AggregateType aggregateType, bool sortDescending);
 
 EagleSortBy_Field_List    eagle_sort_by_field_list_create( size_t numFields, EagleSortBy_Field *fields );
 

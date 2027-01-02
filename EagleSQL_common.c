@@ -2836,7 +2836,7 @@ static int executeSelect(EagleDB *db, sized_ptr_t cmd, char **bigBuffer, EagleSe
 
             sortByFieldsData = alloca( sizeof(EagleSortBy_Field) * MAX_NUM_FIELDS ); // or count the ,s before the next )
 
-            sortByFieldsData[0] = eagle_sort_by_field_create_from_hashed_field( sortField.asFieldHashed, sortByDescending );
+            sortByFieldsData[0] = eagle_sort_by_field_create_from_hashed_field( sortField.asFieldHashed, sortField.aggregateType, sortByDescending );
 
 
             do
@@ -2893,7 +2893,7 @@ static int executeSelect(EagleDB *db, sized_ptr_t cmd, char **bigBuffer, EagleSe
                         sortByDescending = true;
                 }
 
-                sortByFieldsData[ numSortByFields ] = eagle_sort_by_field_create_from_hashed_field(nextFieldComponent.asFieldHashed, sortByDescending );
+                sortByFieldsData[ numSortByFields ] = eagle_sort_by_field_create_from_hashed_field(nextFieldComponent.asFieldHashed, nextFieldComponent.aggregateType, sortByDescending );
 
                 numSortByFields++;
 
@@ -2905,7 +2905,7 @@ static int executeSelect(EagleDB *db, sized_ptr_t cmd, char **bigBuffer, EagleSe
         {
             sortByFieldsData = alloca( sizeof(EagleSortBy_Field) * 1 );
 
-            sortByFieldsData[0] = eagle_sort_by_field_create_from_hashed_field( sortField.asFieldHashed, sortByDescending );
+            sortByFieldsData[0] = eagle_sort_by_field_create_from_hashed_field( sortField.asFieldHashed, sortField.aggregateType, sortByDescending );
         }
 
 

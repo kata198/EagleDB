@@ -33,7 +33,7 @@ SPDX-License-Identifier: GPL-2.0-only
 #include <stddef.h>
 
 #include "EagleTypes.h"
-
+#include "EagleQueryComponent.h"
 
 
 typedef struct {
@@ -58,6 +58,8 @@ typedef struct __attribute__ ((__packed__)) {
     // Field indexes query/fill
     uint32_t   *  fillTheseFieldIdxs;
 
+    EagleQueryComponent_AggregateType *aggregateTypes;
+
 } EagleTableFieldMap_Item;
 
 
@@ -78,8 +80,8 @@ EagleTableFieldMap *eagle_tablefield_map_create( uint32_t numTables );
 void eagle_tablefield_map_destroy(EagleTableFieldMap *tableFieldMap);
 
 
-void      eagle_tablefield_map_insert( EagleTableFieldMap *tableFieldMap, uint64_t tableNameFastHash, uint64_t fieldNameFastHash );
-void      eagle_tablefield_map_insert_unique( EagleTableFieldMap *tableFieldMap, uint64_t tableNameFastHash, uint64_t fieldNameFastHash);
+void      eagle_tablefield_map_insert( EagleTableFieldMap *tableFieldMap, uint64_t tableNameFastHash, uint64_t fieldNameFastHash, EagleQueryComponent_AggregateType aggregateType );
+void      eagle_tablefield_map_insert_unique( EagleTableFieldMap *tableFieldMap, uint64_t tableNameFastHash, uint64_t fieldNameFastHash, EagleQueryComponent_AggregateType aggregateType);
 
 
 void      eagle_tablefield_map_union_unique( EagleTableFieldMap *destMap, EagleTableFieldMap *sourceMap );
@@ -87,10 +89,9 @@ void      eagle_tablefield_map_union_unique( EagleTableFieldMap *destMap, EagleT
 EagleTableFieldMap_Item eagle_tablefield_map_get_all_for_table( EagleTableFieldMap *tableFieldMap, uint64_t tableNameFastHash );
 
 uint32_t eagle_tablefield_map_find_field_fill_idx( EagleTableFieldMap *tableFieldMap, uint64_t tableNameFastHash, uint64_t fieldNameFastHash, bool *outFoundIt );
+uint32_t eagle_tablefield_map_find_field_fill_idx_with_aggregatetype( EagleTableFieldMap *tableFieldMap, uint64_t tableNameFastHash, uint64_t fieldNameFastHash, EagleQueryComponent_AggregateType aggregateType, bool *outFoundIt );
 uint32_t eagle_tablefield_map_item_find_field_fill_idx( EagleTableFieldMap_Item tableFieldMapItem, uint64_t fieldNameFastHash, bool *outFoundIt );
+uint32_t eagle_tablefield_map_item_find_field_fill_idx_with_aggregatetype( EagleTableFieldMap_Item tableFieldMapItem, uint64_t fieldNameFastHash, EagleQueryComponent_AggregateType aggregateType, bool *outFoundIt );
 
-
-
-void eagle_tablefield_map_add_alias( EagleTableFieldMap *tableFieldMap, uint64_t aliasFastHash, uint64_t tableNameFastHash );
 
 #endif

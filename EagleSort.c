@@ -28,13 +28,14 @@ SPDX-License-Identifier: GPL-2.0-only
 
 #include "HashMap.h"
 
-EagleSortBy_Field   eagle_sort_by_field_create_from_hashed_field( EagleQueryComponent_Field_Hashed fieldComponentHashed, bool sortDescending)
+EagleSortBy_Field   eagle_sort_by_field_create_from_hashed_field( EagleQueryComponent_Field_Hashed fieldComponentHashed, EagleQueryComponent_AggregateType aggregateType, bool sortDescending)
 {
     EagleSortBy_Field sortByField;
 
     sortByField.sortDescending = sortDescending;
 
     sortByField.fieldComponentHashed = fieldComponentHashed;
+    sortByField.aggregateType        = aggregateType;
 
     return sortByField;
 }

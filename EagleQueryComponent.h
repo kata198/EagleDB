@@ -31,11 +31,13 @@ SPDX-License-Identifier: GPL-2.0-only
 #ifndef _EAGLE_QUERY_COMPONENT_H
 #define _EAGLE_QUERY_COMPONENT_H
 
+#include <stdint.h>
+#include <stddef.h>
+
 #include "EagleTypes.h"
 #include "EagleSchema.h"
 
-
-typedef enum
+typedef enum : uint16_t
 {
     EAGLE_QUERY_COMPONENT_TYPE_CONSTANT       =   1,
     EAGLE_QUERY_COMPONENT_TYPE_FIELD_HASHED   =   2,
@@ -43,7 +45,7 @@ typedef enum
     EAGLE_QUERY_COMPONENT_TYPE_CALCULATION    =   8,
     EAGLE_QUERY_COMPONENT_TYPE_CONSTANT_HASHED = 16
 
-}EagleQueryComponent_Type;
+} EagleQueryComponent_Type;
 
 
 typedef enum

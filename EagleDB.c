@@ -5226,6 +5226,10 @@ static bool _eagledb_sort_rows(EagleTable **allTables, uint64_t_list allTableFas
         uint64_t thisTableNameFastHash = sortByFieldsData[i].fieldComponentHashed.tableNameFastHash;
         uint64_t thisFieldNameFastHash = sortByFieldsData[i].fieldComponentHashed.fieldNameFastHash;;
 
+        EagleQueryComponent_AggregateType sortByAggregateType;
+
+        sortByAggregateType = sortByFieldsData[i].aggregateType;
+
         size_t matchIdx;
 
         if ( componentAliases != NULL)
@@ -5248,8 +5252,8 @@ static bool _eagledb_sort_rows(EagleTable **allTables, uint64_t_list allTableFas
         bool didMatch;
 
 
-        matchIdx = eagle_tablefield_map_find_field_fill_idx( tableFieldMap,
-                        thisTableNameFastHash, thisFieldNameFastHash,
+        matchIdx = eagle_tablefield_map_find_field_fill_idx_with_aggregatetype( tableFieldMap,
+                        thisTableNameFastHash, thisFieldNameFastHash, sortByAggregateType,
                         &didMatch
         );
 
@@ -5587,7 +5591,7 @@ static void __eagledb_filter_hash_and_populate_tablefield_map_comparison ( Eagle
 
             leftTableNameFastHash = leftSidePtr->asFieldHashed.tableNameFastHash;
 
-            eagle_tablefield_map_insert_unique( tableFieldMap, leftTableNameFastHash, leftSidePtr->asFieldHashed.fieldNameFastHash );
+            eagle_tablefield_map_insert_unique( tableFieldMap, leftTableNameFastHash, leftSidePtr->asFieldHashed.fieldNameFastHash, leftSidePtr->aggregateType );
 
 
             if ( outNumFieldsPerTable )
@@ -5622,7 +5626,7 @@ static void __eagledb_filter_hash_and_populate_tablefield_map_comparison ( Eagle
 
             rightTableNameFastHash = rightSidePtr->asFieldHashed.tableNameFastHash;
 
-            eagle_tablefield_map_insert_unique( tableFieldMap, rightSidePtr->asFieldHashed.tableNameFastHash, rightSidePtr->asFieldHashed.fieldNameFastHash );
+            eagle_tablefield_map_insert_unique( tableFieldMap, rightSidePtr->asFieldHashed.tableNameFastHash, rightSidePtr->asFieldHashed.fieldNameFastHash, rightSidePtr->aggregateType );
 
             if ( outNumFieldsPerTable )
             {
@@ -6149,7 +6153,7 @@ void   _handle_calculation_fills( EagleSearchResult *searchResult, EagleTableFie
                 bool foundField;
                 size_t fieldIdx;
 
-                fieldIdx = eagle_tablefield_map_find_field_fill_idx( selectFieldMap, matchedTableNameFastHash, matchedFieldNameFastHash, &foundField );
+                fieldIdx = eagle_tablefield_map_find_field_fill_idx( selectFieldMap, matchedTableNameFastHash, matchedFieldNameFastHash, &foundField ); // TODO: Switch to aggregate matching method
 
                 if ( unlikely( ! foundField ) )
                 {
@@ -6544,7 +6548,7 @@ EagleSearchResult *eagledb_search_with_filters(EagleDB *eagleDB, sized_ptr_t tab
 
         }
 
-        eagle_tablefield_map_insert( selectFieldMap, thisTableNameHash, hashedField.fieldNameFastHash );
+        eagle_tablefield_map_insert( selectFieldMap, thisTableNameHash, hashedField.fieldNameFastHash, aggregateType  );
 
     }
 
@@ -6578,7 +6582,7 @@ EagleSearchResult *eagledb_search_with_filters(EagleDB *eagleDB, sized_ptr_t tab
 
             referencedField = & referencedFields[i];
 
-            eagle_tablefield_map_insert_unique( selectFieldMap, referencedField->tableNameFastHash, referencedField->fieldNameFastHash );
+            eagle_tablefield_map_insert_unique( selectFieldMap, referencedField->tableNameFastHash, referencedField->fieldNameFastHash, EAGLE_QUERY_COMPONENT_AGGREGATE_NORMAL ); // TODO: Support  aggregates within calculations
         }
 
     }
@@ -6612,7 +6616,8 @@ EagleSearchResult *eagledb_search_with_filters(EagleDB *eagleDB, sized_ptr_t tab
             }
 */
 
-            eagle_tablefield_map_insert_unique( selectFieldMap, thisSortFieldPtr->fieldComponentHashed.tableNameFastHash, thisSortFieldPtr->fieldComponentHashed.fieldNameFastHash);
+            // TODO: Support aggregate type on EagleSortBy_Field, by making it a component
+            eagle_tablefield_map_insert_unique( selectFieldMap, thisSortFieldPtr->fieldComponentHashed.tableNameFastHash, thisSortFieldPtr->fieldComponentHashed.fieldNameFastHash, thisSortFieldPtr->aggregateType);
         }
     }
 
