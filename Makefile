@@ -54,7 +54,7 @@ ALL_HEADERS=HashMap.h EagleTable.h EagleDB.h EagleDump.h eagle_hash.h EagleSet.h
 INCLUDED_FOREIGN_DEPS=xxhash jemalloc pthreadpool
 
 
-all:
+all: ensure_cflags_match
 	${MAKE} ${STATIC_LIBS}
 	${MAKE} ${ALL_TEST_EXECUTABLE} ${ALL_CLIENT_EXECUTABLE} ${ALL_SERVER_EXECUTABLE}
 
@@ -117,6 +117,21 @@ CFLAGS+=-I./pthreadpool
 
 export CFLAGS
 export LDFLAGS
+
+ifneq ($(filter -DALLOC_SLOW%,${CFLAGS}),)
+  STATIC_LIBS:=$(filter-out %libjemalloc.a,${STATIC_LIBS})
+endif
+
+
+
+ensure_cflags_match:
+	touch ./.last_used_cflags;
+	@if [ "x$$(cat .last_used_cflags)" != "x${CFLAGS}" ]; then \
+		${MAKE} clean; \
+		${MAKE} -C xxhash clean; \
+		echo "${CFLAGS}" > .last_used_cflags; \
+	fi
+
 
 jemalloc:
 	[ ! -f jemalloc/.extracted ] && tar -xzf jemalloc.tar.gz && touch jemalloc/.extracted

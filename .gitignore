@@ -43,3 +43,4 @@ sqlite*output*
 sorted_*
 *.db
 tests/
+.last_used_cflags
