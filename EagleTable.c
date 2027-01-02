@@ -3008,7 +3008,7 @@ EagleSearchResult *eagletable_load_fielddata_by_record_ids_strip_nulls(EagleTabl
 }
 
 // TODO: unused optimized function to get aggregates directly instead of row data intermediary. fix function
-EagleSearchResult *eagletable_load_aggregates_by_record_ids(EagleTable *table, const record_id_t_list recordIds, uint64_t_list fastHashFieldNames, EagleQueryComponent_Field_AggregateType *aggregateTypes, size_t numRealSelectComponents, uint32_t *fillTheseFieldIdxs, EagleSearchResult *searchResult, size_t *outNumRecordsFetched)
+EagleSearchResult *eagletable_load_aggregates_by_record_ids(EagleTable *table, const record_id_t_list recordIds, uint64_t_list fastHashFieldNames, EagleQueryComponent_AggregateType *aggregateTypes, size_t numRealSelectComponents, uint32_t *fillTheseFieldIdxs, EagleSearchResult *searchResult, size_t *outNumRecordsFetched)
 {
 
     size_t numRecordIds;
@@ -3081,7 +3081,7 @@ EagleSearchResult *eagletable_load_aggregates_by_record_ids(EagleTable *table, c
     // Set defaults to 0
     for ( size_t fetchFieldIdx=0; fetchFieldIdx < numFetchFields; fetchFieldIdx++ )
     {
-        EagleQueryComponent_Field_AggregateType aggregateType;
+        EagleQueryComponent_AggregateType aggregateType;
         uint32_t fieldFillIdx = fillTheseFieldIdxs[ fetchFieldIdx ];
 
 //        aggregateType = aggregateTypes[ fetchFieldIdx ];
@@ -3167,7 +3167,7 @@ EagleSearchResult *eagletable_load_aggregates_by_record_ids(EagleTable *table, c
             {
                 matchedFieldPtr = & fields.items[matchedIdx];
 
-                EagleQueryComponent_Field_AggregateType thisAggregateType;
+                EagleQueryComponent_AggregateType thisAggregateType;
 
                 thisAggregateType = aggregateTypes[ fetchFieldIdx ]; // TODO: Bug with select * here
 
@@ -3238,7 +3238,7 @@ EagleSearchResult *eagletable_load_aggregates_by_record_ids(EagleTable *table, c
 
     for ( uint32_t fetchFieldIdx=0; fetchFieldIdx < numFetchFields; fetchFieldIdx++ )
     {
-        EagleQueryComponent_Field_AggregateType aggregateType;
+        EagleQueryComponent_AggregateType aggregateType;
         uint32_t fieldFillIdx = fillTheseFieldIdxs[ fetchFieldIdx ];
 
         aggregateType = aggregateTypes[ fetchFieldIdx ];
@@ -3300,7 +3300,7 @@ typedef struct
 {
     MultiHashMap *groupRowMap;
     uint64_t_list fastHashFieldNames;
-    EagleQueryComponent_Field_AggregateType *aggregateTypes;
+    EagleQueryComponent_AggregateType *aggregateTypes;
     uint32_t *fillTheseFieldIdxs;
     EagleQueryComponent_List groupByComponents;
     uint64_t *componentAliases;
@@ -3316,7 +3316,7 @@ static _GroupRowData * _eagletable_update_or_create_grouprowdata_by_fields( Upda
 {
     MultiHashMap *groupRowMap = commonArgs->groupRowMap;
     uint64_t_list fastHashFieldNames = commonArgs->fastHashFieldNames;
-    EagleQueryComponent_Field_AggregateType *aggregateTypes = commonArgs->aggregateTypes;
+    EagleQueryComponent_AggregateType *aggregateTypes = commonArgs->aggregateTypes;
     uint32_t *fillTheseFieldIdxs = commonArgs->fillTheseFieldIdxs;
     EagleQueryComponent_List groupByComponents = commonArgs->groupByComponents;
     uint64_t *componentAliases= commonArgs->componentAliases;
@@ -3640,7 +3640,7 @@ static _GroupRowData * _eagletable_update_or_create_grouprowdata_by_fields( Upda
 
 
 // TODO: unused optimized function to get aggregates directly instead of row data intermediary. fix function
-EagleSearchResult *eagletable_load_aggregates_and_groups_by_record_ids(EagleTable *table, const record_id_t_list recordIds, uint64_t_list fastHashFieldNames, EagleQueryComponent_Field_AggregateType *aggregateTypes, uint32_t *fillTheseFieldIdxs, EagleQueryComponent_List groupByComponents, uint64_t *componentAliases, EagleSearchResult *searchResult, size_t *outNumRecordsFetched)
+EagleSearchResult *eagletable_load_aggregates_and_groups_by_record_ids(EagleTable *table, const record_id_t_list recordIds, uint64_t_list fastHashFieldNames, EagleQueryComponent_AggregateType *aggregateTypes, uint32_t *fillTheseFieldIdxs, EagleQueryComponent_List groupByComponents, uint64_t *componentAliases, EagleSearchResult *searchResult, size_t *outNumRecordsFetched)
 {
 
     size_t numRecordIds;
@@ -3740,7 +3740,7 @@ EagleSearchResult *eagletable_load_aggregates_and_groups_by_record_ids(EagleTabl
 
         for ( uint32_t fetchFieldIdx=0; fetchFieldIdx < numFetchFields; fetchFieldIdx++ )
         {
-            EagleQueryComponent_Field_AggregateType aggregateType;
+            EagleQueryComponent_AggregateType aggregateType;
             uint32_t fieldFillIdx = fillTheseFieldIdxs[ fetchFieldIdx ];
 
             aggregateType = aggregateTypes[ fetchFieldIdx ];

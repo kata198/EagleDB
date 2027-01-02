@@ -1,7 +1,7 @@
 /********************************************************************************
     Eagle/EagleDB/EagleSQL -- EagleQueryComponent.h
 
-    Copyright (c) 2026 Timothy Savannah
+    Copyright (c) 2026, 2027 Timothy Savannah
 
     This program is free software; you can redistribute it and/or modify
     it under the terms of the GNU General Public License as published by
@@ -55,7 +55,7 @@ typedef enum
     EAGLE_QUERY_COMPONENT_AGGREGATE_MIN    =       8,
     EAGLE_QUERY_COMPONENT_AGGREGATE_AVG    =       16
 
-} EagleQueryComponent_Field_AggregateType;
+} EagleQueryComponent_AggregateType;
 
 
 typedef struct
@@ -102,8 +102,6 @@ typedef struct
 {
     sized_ptr_t calcStr;
 
-    EagleQueryComponent_Field_AggregateType aggregateType;
-
     size_t                            numReferencedFields;
     EagleQueryComponent_Field_Hashed *referencedFields; // probably client only sets calcStr and we scan it when compiling calcStr into an abstract tree or something
     range_span32                     *referencedFieldSpans;
@@ -115,7 +113,7 @@ typedef struct
 typedef struct
 {
     EagleQueryComponent_Type componentType;
-    EagleQueryComponent_Field_AggregateType aggregateType;
+    EagleQueryComponent_AggregateType aggregateType;
 
 
     union {
@@ -144,12 +142,10 @@ typedef struct
 #define EAGLE_QUERY_COMPONENT_LIST_ITEM_TYPE(_x, _idx)  ( EAGLE_QUERY_COMPONENT_LIST_ITEM((_x), (_idx)).componentType )
 
 
-EagleQueryComponent eagle_query_component_field_create(sized_ptr_t tableName, sized_ptr_t fieldName, EagleQueryComponent_Field_AggregateType aggregateType);
-
-EagleQueryComponent eagle_query_component_field_hashed_create(uint64_t tableNameFastHash, uint64_t fieldNameFastHash, uint64_t useTableFastHash, EagleQueryComponent_Field_AggregateType aggregateType);
-EagleQueryComponent eagle_query_component_field_hashed_create_full(sized_ptr_t tableName, uint64_t tableNameFastHash, sized_ptr_t fieldName, uint64_t fieldNameFastHash, uint64_t useTableFastHash, EagleQueryComponent_Field_AggregateType aggregateType);
-EagleQueryComponent eagle_query_component_field_hashed_create_from_sptrs(sized_ptr_t tableName, sized_ptr_t fieldName, EagleQueryComponent_Field_AggregateType aggregateType);
-EagleQueryComponent eagle_query_component_field_hashed_create_from_sptrs_with_usetable(sized_ptr_t tableName, sized_ptr_t fieldName, sized_ptr_t useTableName, EagleQueryComponent_Field_AggregateType aggregateType);
+EagleQueryComponent eagle_query_component_field_hashed_create(uint64_t tableNameFastHash, uint64_t fieldNameFastHash, uint64_t useTableFastHash, EagleQueryComponent_AggregateType aggregateType);
+EagleQueryComponent eagle_query_component_field_hashed_create_full(sized_ptr_t tableName, uint64_t tableNameFastHash, sized_ptr_t fieldName, uint64_t fieldNameFastHash, uint64_t useTableFastHash, EagleQueryComponent_AggregateType aggregateType);
+EagleQueryComponent eagle_query_component_field_hashed_create_from_sptrs(sized_ptr_t tableName, sized_ptr_t fieldName, EagleQueryComponent_AggregateType aggregateType);
+EagleQueryComponent eagle_query_component_field_hashed_create_from_sptrs_with_usetable(sized_ptr_t tableName, sized_ptr_t fieldName, sized_ptr_t useTableName, EagleQueryComponent_AggregateType aggregateType);
 
 EagleQueryComponent eagle_query_component_constant_create(sized_ptr_t data, EagleSchema_Field_Type dataType);
 
@@ -171,6 +167,6 @@ EagleQueryComponent_List  eagle_query_component_list_alloc( size_t numComponents
 
 
 
-EagleQueryComponent eagle_query_component_calculation_create( sized_ptr_t calcStr, EagleQueryComponent_Field_AggregateType aggregateType );
+EagleQueryComponent eagle_query_component_calculation_create( sized_ptr_t calcStr, EagleQueryComponent_AggregateType aggregateType );
 
 #endif

@@ -4538,7 +4538,7 @@ static EagleSearchResult *_eagledb_calculate_multi_aggregate_results(EagleQueryC
     {
         EagleQueryComponent *thisComponent = & EAGLE_QUERY_COMPONENT_LIST_ITEM( selectComponents, selectFieldNum);
 
-        EagleQueryComponent_Field_AggregateType aggregateType;
+        EagleQueryComponent_AggregateType aggregateType;
 
         aggregateType = thisComponent->aggregateType;
 
@@ -6453,7 +6453,7 @@ EagleSearchResult *eagledb_search_with_filters(EagleDB *eagleDB, sized_ptr_t tab
                 selectFieldMap->totalNumComponents += 1; // Reserve the slot for the calculation results
                 calculationFieldsToIdx[ numCalculationFields++ ] = (_CalculationToFieldIdx) { .calculation = & thisComponent->asCalculation, .fieldIdx = i };
 
-                EagleQueryComponent_Field_AggregateType aggregateType;
+                EagleQueryComponent_AggregateType aggregateType;
 
                 aggregateType = thisComponent->aggregateType;
 
@@ -6475,7 +6475,7 @@ EagleSearchResult *eagledb_search_with_filters(EagleDB *eagleDB, sized_ptr_t tab
                 break;
         }
 
-        EagleQueryComponent_Field_AggregateType aggregateType;
+        EagleQueryComponent_AggregateType aggregateType;
 
         aggregateType = thisComponent->aggregateType;
 
@@ -7004,7 +7004,7 @@ EagleSearchResult *eagledb_search_with_filters(EagleDB *eagleDB, sized_ptr_t tab
             #if 0
             if ( 0 && isAggregateOrGroup && !joins ) // TODO: Fix this, it's so old... pre TableFieldMap, even. I tried to modernize it, and it completes now, but results are invalid
             {
-                EagleQueryComponent_Field_AggregateType aggregateTypes[totalSelectComponents];
+                EagleQueryComponent_AggregateType aggregateTypes[totalSelectComponents];
                 get_time_ms( mainTimestamps[3] );
 
                 for ( size_t i=0; i < numSelectComponents; i++ )

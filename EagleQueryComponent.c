@@ -1,7 +1,7 @@
 /********************************************************************************
     Eagle/EagleDB/EagleSQL -- EagleQueryComponent.c
 
-    Copyright (c) 2026 Timothy Savannah
+    Copyright (c) 2026, 2027 Timothy Savannah
 
     This program is free software; you can redistribute it and/or modify
     it under the terms of the GNU General Public License as published by
@@ -44,7 +44,7 @@ SPDX-License-Identifier: GPL-2.0-only
 #include "HashMap.h"
 
 /*
-EagleQueryComponent eagle_query_component_field_create(sized_ptr_t tableName, sized_ptr_t fieldName, EagleQueryComponent_Field_AggregateType aggregateType)
+EagleQueryComponent eagle_query_component_field_create(sized_ptr_t tableName, sized_ptr_t fieldName, EagleQueryComponent_AggregateType aggregateType)
 {
     EagleQueryComponent ret;
 
@@ -63,6 +63,7 @@ EagleQueryComponent eagle_query_component_constant_create(sized_ptr_t data, Eagl
     EagleQueryComponent ret;
 
     ret.componentType = EAGLE_QUERY_COMPONENT_TYPE_CONSTANT;
+    ret.aggregateType = EAGLE_QUERY_COMPONENT_AGGREGATE_NORMAL; // TODO: Set aggregate type
 
     memcpy( & ret.asConstant.data, &data, sizeof(sized_ptr_t) );
 
@@ -108,6 +109,7 @@ EagleQueryComponent eagle_query_component_constant_list_create( size_t numItems,
     EagleQueryComponent ret;
 
     ret.componentType = EAGLE_QUERY_COMPONENT_TYPE_CONSTANT_LIST;
+    ret.aggregateType = EAGLE_QUERY_COMPONENT_AGGREGATE_NORMAL; // TODO: Set aggregate type
 
     ret.asConstantList.numItems = numItems;
     ret.asConstantList.items = items;
@@ -120,6 +122,7 @@ EagleQueryComponent eagle_query_component_constant_list_create( size_t numItems,
 EagleQueryComponent eagle_query_component_constant_list_create_with_hashes( size_t numItems, sized_ptr_t *items, Multi64Hashes *itemDataHashes )
 {
     EagleQueryComponent ret;
+    ret.aggregateType = EAGLE_QUERY_COMPONENT_AGGREGATE_NORMAL; // TODO: Set aggregate type
 
     ret.componentType = EAGLE_QUERY_COMPONENT_TYPE_CONSTANT_LIST;
 
@@ -136,6 +139,7 @@ EagleQueryComponent eagle_query_component_constant_list_create_from_hashed_spts(
     EagleQueryComponent ret;
 
     ret.componentType = EAGLE_QUERY_COMPONENT_TYPE_CONSTANT_LIST;
+    ret.aggregateType = EAGLE_QUERY_COMPONENT_AGGREGATE_NORMAL; // TODO: Set aggregate type
 
     char *itemsBuffer = je_malloc( sizeof(sized_ptr_t) * numItems + sizeof(Multi64Hashes) * numItems );
 
@@ -166,7 +170,7 @@ EagleQueryComponent eagle_query_component_constant_list_create_from_hashed_spts(
     return ret;
 }
 
-EagleQueryComponent eagle_query_component_field_hashed_create(uint64_t tableNameFastHash, uint64_t fieldNameFastHash, uint64_t useTableFastHash, EagleQueryComponent_Field_AggregateType aggregateType)
+EagleQueryComponent eagle_query_component_field_hashed_create(uint64_t tableNameFastHash, uint64_t fieldNameFastHash, uint64_t useTableFastHash, EagleQueryComponent_AggregateType aggregateType)
 {
     EagleQueryComponent ret;
 
@@ -181,7 +185,7 @@ EagleQueryComponent eagle_query_component_field_hashed_create(uint64_t tableName
     return ret;
 }
 
-EagleQueryComponent eagle_query_component_field_hashed_create_full(sized_ptr_t tableName, uint64_t tableNameFastHash, sized_ptr_t fieldName, uint64_t fieldNameFastHash, uint64_t useTableFastHash, EagleQueryComponent_Field_AggregateType aggregateType)
+EagleQueryComponent eagle_query_component_field_hashed_create_full(sized_ptr_t tableName, uint64_t tableNameFastHash, sized_ptr_t fieldName, uint64_t fieldNameFastHash, uint64_t useTableFastHash, EagleQueryComponent_AggregateType aggregateType)
 {
     EagleQueryComponent ret;
 
@@ -193,7 +197,7 @@ EagleQueryComponent eagle_query_component_field_hashed_create_full(sized_ptr_t t
     return ret;
 }
 
-EagleQueryComponent eagle_query_component_field_hashed_create_from_sptrs_with_usetable(sized_ptr_t tableName, sized_ptr_t fieldName, sized_ptr_t useTableName, EagleQueryComponent_Field_AggregateType aggregateType)
+EagleQueryComponent eagle_query_component_field_hashed_create_from_sptrs_with_usetable(sized_ptr_t tableName, sized_ptr_t fieldName, sized_ptr_t useTableName, EagleQueryComponent_AggregateType aggregateType)
 {
     EagleQueryComponent ret;
 
@@ -221,7 +225,7 @@ EagleQueryComponent eagle_query_component_field_hashed_create_from_sptrs_with_us
     return ret;
 }
 
-EagleQueryComponent eagle_query_component_field_hashed_create_from_sptrs(sized_ptr_t tableName, sized_ptr_t fieldName, EagleQueryComponent_Field_AggregateType aggregateType)
+EagleQueryComponent eagle_query_component_field_hashed_create_from_sptrs(sized_ptr_t tableName, sized_ptr_t fieldName, EagleQueryComponent_AggregateType aggregateType)
 {
     EagleQueryComponent ret;
 
@@ -253,6 +257,8 @@ EagleQueryComponent_List  eagle_query_component_list_create( EagleQueryComponent
     EagleQueryComponent_List ret;
 
     ret.numComponents = numComponents;
+    //ret.aggregateType = EAGLE_QUERY_COMPONENT_AGGREGATE_NORMAL; // TODO: Set aggregate type
+
     ret.components = components;
 
     return ret;
@@ -268,7 +274,7 @@ EagleQueryComponent_List  eagle_query_component_list_alloc( size_t numComponents
     return ret;
 }
 
-EagleQueryComponent eagle_query_component_calculation_create( sized_ptr_t calcStr, EagleQueryComponent_Field_AggregateType aggregateType )
+EagleQueryComponent eagle_query_component_calculation_create( sized_ptr_t calcStr, EagleQueryComponent_AggregateType aggregateType )
 {
     EagleQueryComponent ret;
 

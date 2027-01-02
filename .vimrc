@@ -181,7 +181,7 @@ autocmd VimEnter,WinEnter * call matchadd('StructTypes', '\<EagleQueryComponent_
 autocmd VimEnter,WinEnter * call matchadd('StructTypes', '\<EagleQueryComponent_Constant\>', -1)
 autocmd VimEnter,WinEnter * call matchadd('StructTypes', '\<EagleQueryComponent_Constant_Hashed\>', -1)
 autocmd VimEnter,WinEnter * call matchadd('StructTypes', '\<EagleQueryComponent_ConstantList\>', -1)
-autocmd VimEnter,WinEnter * call matchadd('StructTypes', '\<EagleQueryComponent_Field_AggregateType\>', -1)
+autocmd VimEnter,WinEnter * call matchadd('StructTypes', '\<EagleQueryComponent_AggregateType\>', -1)
 autocmd VimEnter,WinEnter * call matchadd('StructTypes', '\<EagleQueryComponent_Field_Hashed\>', -1)
 autocmd VimEnter,WinEnter * call matchadd('StructTypes', '\<EagleQueryComponent_Field_Hashed_List\>', -1)
 autocmd VimEnter,WinEnter * call matchadd('StructTypes', '\<EagleQueryComponent_Calculation\>', -1)

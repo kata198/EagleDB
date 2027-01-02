@@ -529,7 +529,7 @@ static EagleQueryComponent parseQueryComponent(const char **cursor, sized_ptr_t 
 
 
     // Otherwise, we have to apply an aggregate function
-    EagleQueryComponent_Field_AggregateType aggregateType;
+    EagleQueryComponent_AggregateType aggregateType;
 
     aggregateType = EAGLE_QUERY_COMPONENT_AGGREGATE_NORMAL;
 
