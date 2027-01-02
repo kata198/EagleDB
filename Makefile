@@ -130,7 +130,7 @@ pthreadpool:
 HashMap.o : HashMap.c HashMap.h
 	${CC} ${CFLAGS} -c HashMap.c -o HashMap.o
 
-ChainMap.o : ChainMap.c ChainMap.h
+ChainMap.o : ChainMap.c ChainMap.h eagle_hash.h EagleTypes.h
 	${CC} ${CFLAGS} -c ChainMap.c -o ChainMap.o
 
 ./jemalloc/lib/libjemalloc.a: jemalloc
@@ -145,7 +145,7 @@ ChainMap.o : ChainMap.c ChainMap.h
 ./pthreadpool/ThreadPool.o: pthreadpool
 	cd pthreadpool; export CC; export CFLAGS; export LDFLAGS; sh -c "CFLAGS='${CFLAGS}' LDFLAGS='${LDFLAGS}' make -j4 ThreadPool.o"; cd ..
 
-EagleTable.o : EagleTable.c HashMap.c HashMap.h EagleSchema.h
+EagleTable.o : EagleTable.c HashMap.c HashMap.h EagleSchema.h ${ALL_HEADERS}
 	${CC} ${CFLAGS} -c EagleTable.c -o EagleTable.o
 
 eagle_hash.o : eagle_hash.c eagle_hash.h
@@ -187,16 +187,13 @@ sqlite3_multi_cli : sqlite3_multi_cli.o ${ALL_OBJECTS} ${ALL_HEADERS} ${INCLUDED
 EagleSet.o: EagleSet.c EagleSet.h
 	${CC} ${CFLAGS} -c EagleSet.c -o EagleSet.o
 
-EagleSortedSet.o: EagleSortedSet.c EagleSortedSet.h
-	${CC} ${CFLAGS} -c EagleSortedSet.c -o EagleSortedSet.o
-
-EagleFortunes.o: EagleFortunes.c EagleFortunes.h
+EagleFortunes.o: EagleFortunes.c EagleFortunes.h EagleTypes.h
 	${CC} ${CFLAGS} -c EagleFortunes.c -o EagleFortunes.o
 
 EagleServer_socket.o : EagleServer.h EagleServer_socket.c EagleServer_common.h
 	${CC} ${CFLAGS} -c EagleServer_socket.c -o EagleServer_socket.o
 
-EagleSQL_common.o: EagleSQL_common.c EagleSQL_common.h EagleLimit.h
+EagleSQL_common.o: EagleSQL_common.c EagleSQL_common.h EagleLimit.h ${ALL_HEADERS}
 	${CC} ${CFLAGS} -c EagleSQL_common.c -o EagleSQL_common.o
 
 EagleServer.o : EagleServer.h EagleServer_socket.o EagleSQL_common.o EagleServer.c EagleServer_common.h
@@ -215,32 +212,32 @@ EagleServer_Client.o: EagleServer_Client.c EagleSQL_common.o EagleSQL.o EagleSer
 ${SQLSERVER_CLIENT_EXECUTABLE} : ${ALL_OBJECTS} ${ALL_HEADERS} ${STATIC_LIBS} ${INCLUDED_FOREIGN_DEPS} EagleServer_Client.o
 	${CC} ${CFLAGS} ${LDFLAGS} EagleServer_Client.o ${ALL_OBJECTS} ${STATIC_LIBS} EagleFortunes.o -o ${SQLSERVER_CLIENT_EXECUTABLE}
 
-EagleFilter.o: EagleFilter.c EagleFilter.h
+EagleFilter.o: EagleFilter.c EagleFilter.h EagleQueryComponent.h
 	${CC} ${CFLAGS} -c EagleFilter.c -o EagleFilter.o
 
-EagleRBTree_signed.o: EagleRBTree_signed.c EagleRBTree_signed.h EagleRBTree.template.c EagleRBTree.template.h
+EagleRBTree_signed.o: EagleRBTree_signed.c EagleRBTree_signed.h EagleRBTree.template.c EagleRBTree.template.h EagleTypes.h
 	${CC} ${CFLAGS} -c EagleRBTree_signed.c -o EagleRBTree_signed.o
 
-EagleRBTree_unsigned.o: EagleRBTree_unsigned.c EagleRBTree_unsigned.h EagleRBTree.template.c EagleRBTree.template.h
+EagleRBTree_unsigned.o: EagleRBTree_unsigned.c EagleRBTree_unsigned.h EagleRBTree.template.c EagleRBTree.template.h EagleTypes.h
 	${CC} ${CFLAGS} -c EagleRBTree_unsigned.c -o EagleRBTree_unsigned.o
 
-EagleRBTree_unsigned_with0.o: EagleRBTree_unsigned_with0.c EagleRBTree_unsigned_with0.h EagleRBTree.template.c EagleRBTree.template.h
+EagleRBTree_unsigned_with0.o: EagleRBTree_unsigned_with0.c EagleRBTree_unsigned_with0.h EagleRBTree.template.c EagleRBTree.template.h EagleTypes.h
 	${CC} ${CFLAGS} -c EagleRBTree_unsigned_with0.c -o EagleRBTree_unsigned_with0.o
 
-EagleRBTree_multi64hash.o: EagleRBTree_multi64hash.c EagleRBTree_multi64hash.h EagleRBTree.template.c EagleRBTree.template.h
+EagleRBTree_multi64hash.o: EagleRBTree_multi64hash.c EagleRBTree_multi64hash.h EagleRBTree.template.c EagleRBTree.template.h EagleTypes.h
 	${CC} ${CFLAGS} -c EagleRBTree_multi64hash.c -o EagleRBTree_multi64hash.o
 
-EagleRBTree__many_multi64hash.o: EagleRBTree__many_multi64hash.c EagleRBTree__many_multi64hash.h EagleRBTree.template.c EagleRBTree.template.h
+EagleRBTree__many_multi64hash.o: EagleRBTree__many_multi64hash.c EagleRBTree__many_multi64hash.h EagleRBTree.template.c EagleRBTree.template.h EagleTypes.h
 	${CC} ${CFLAGS} -c EagleRBTree__many_multi64hash.c -o EagleRBTree__many_multi64hash.o
 
-EagleRBTree_float.o: EagleRBTree_float.c EagleRBTree_float.h EagleRBTree.template.c EagleRBTree.template.h
+EagleRBTree_float.o: EagleRBTree_float.c EagleRBTree_float.h EagleRBTree.template.c EagleRBTree.template.h EagleTypes.h
 	${CC} ${CFLAGS} -c EagleRBTree_float.c -o EagleRBTree_float.o
 
 EagleTypes.o: EagleTypes.c EagleTypes.h
 	${CC} ${CFLAGS} -c EagleTypes.c -o EagleTypes.o
 
 
-EagleQueryComponent.o: EagleQueryComponent.c EagleQueryComponent.h EagleTypes.h
+EagleQueryComponent.o: EagleQueryComponent.c EagleQueryComponent.h EagleTypes.h eagle_hash.h
 	${CC} ${CFLAGS} -c EagleQueryComponent.c -o EagleQueryComponent.o
 
 EagleSort.o: EagleSort.c EagleSort.h EagleTypes.h
@@ -252,7 +249,7 @@ EagleJoin.o: EagleJoin.c EagleJoin.h EagleTypes.h
 EagleSearchResult.o: EagleSearchResult.c EagleSearchResult.h EagleTypes.h
 	${CC} ${CFLAGS} -c EagleSearchResult.c -o EagleSearchResult.o
 
-EagleGenerator.o: EagleGenerator.c EagleGenerator.h EagleTypes.h
+EagleGenerator.o: EagleGenerator.c EagleGenerator.h EagleTypes.h EagleTable.h
 	${CC} ${CFLAGS} -c EagleGenerator.c -o EagleGenerator.o
 
 EaglePrint.o: EaglePrint.c EaglePrint.h EagleTypes.h
@@ -261,34 +258,34 @@ EaglePrint.o: EaglePrint.c EaglePrint.h EagleTypes.h
 EagleLike.o: EagleLike.c EagleLike.h
 	${CC} ${CFLAGS} -c EagleLike.c -o EagleLike.o
 
-EagleDelayedFree.o: EagleDelayedFree.c EagleDelayedFree.h
+EagleDelayedFree.o: EagleDelayedFree.c EagleDelayedFree.h HashMap.h
 	${CC} ${CFLAGS} -c EagleDelayedFree.c -o EagleDelayedFree.o
 
 PincerSort.o: PincerSort.c PincerSort.h EagleSort.h EagleSort.o
 	${CC} ${CFLAGS} -c PincerSort.c -o PincerSort.o
 
-EagleSchema.o : EagleSchema.c EagleSchema.h
+EagleSchema.o : EagleSchema.c EagleSchema.h EagleTypes.h
 	${CC} ${CFLAGS} -c EagleSchema.c -o EagleSchema.o
 
-MultiHashMap.o : MultiHashMap.c MultiHashMap.h
+MultiHashMap.o : MultiHashMap.c MultiHashMap.h eagle_hash.h
 	${CC} ${CFLAGS} -c MultiHashMap.c -o MultiHashMap.o
 
-EagleTableFieldMap.o : EagleTableFieldMap.c EagleTableFieldMap.h
+EagleTableFieldMap.o : EagleTableFieldMap.c EagleTableFieldMap.h EagleQueryComponent.h
 	${CC} ${CFLAGS} -c EagleTableFieldMap.c -o EagleTableFieldMap.o
 
-EagleFilterJoin.o : EagleFilterJoin.c EagleFilterJoin.h
+EagleFilterJoin.o : EagleFilterJoin.c EagleFilterJoin.h ${ALL_HEADERS}
 	${CC} ${CFLAGS} -c EagleFilterJoin.c -o EagleFilterJoin.o
 
 EagleDynamicBuffer.o : EagleDynamicBuffer.c EagleDynamicBuffer.h
 	${CC} ${CFLAGS} -c EagleDynamicBuffer.c -o EagleDynamicBuffer.o
 
-EagleDatabaseStore.o : EagleDatabaseStore.c EagleDatabaseStore.h EagleDB.o
+EagleDatabaseStore.o : EagleDatabaseStore.c EagleDatabaseStore.h EagleDB.c EagleDB.h EagleTable.h
 	${CC} ${CFLAGS} -c EagleDatabaseStore.c -o EagleDatabaseStore.o
 
 EagleKeyedListMap.o : EagleKeyedListMap.c EagleKeyedListMap.h
 	${CC} ${CFLAGS} -c EagleKeyedListMap.c -o EagleKeyedListMap.o
 
-EaglePRN.o : EaglePRN.c EaglePRN.h
+EaglePRN.o : EaglePRN.c EaglePRN.h EagleTypes.h
 	${CC} ${CFLAGS} -c EaglePRN.c -o EaglePRN.o
 
 EagleGlobal.o : EagleGlobal.c EagleGlobal.h
