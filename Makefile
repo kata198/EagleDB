@@ -55,7 +55,7 @@ INCLUDED_FOREIGN_DEPS=xxhash jemalloc pthreadpool
 
 
 all:
-	${MAKE} ${INCLUDED_FOREIGN_DEPS}
+	${MAKE} ${STATIC_LIBS}
 	${MAKE} ${ALL_TEST_EXECUTABLE} ${ALL_CLIENT_EXECUTABLE} ${ALL_SERVER_EXECUTABLE}
 
 # gcc produces a faster executable in my testing
@@ -134,16 +134,16 @@ ChainMap.o : ChainMap.c ChainMap.h eagle_hash.h EagleTypes.h
 	${CC} ${CFLAGS} -c ChainMap.c -o ChainMap.o
 
 ./jemalloc/lib/libjemalloc.a: jemalloc
-	cd jemalloc; export CC; sh -c "CFLAGS='${CFLAGS}' make -j8"; cd ..
+	${MAKE} -C jemalloc lib/libjemalloc.a
 
 ./xxhash/xxhash.o : xxhash
-	cd xxhash; export CC; sh -c "CFLAGS='${CFLAGS}' make -j8 xxhash.o"; cd ..
+	${MAKE} -C xxhash xxhash.o
 
 ./pthreadpool/DataQueue.o: pthreadpool
-	cd pthreadpool; export CC; export CFLAGS; export LDFLAGS; sh -c "CFLAGS='${CFLAGS}' LDFLAGS='${LDFLAGS}' make -j4 DataQueue.o"; cd ..
+	${MAKE} -C pthreadpool DataQueue.o
 
 ./pthreadpool/ThreadPool.o: pthreadpool
-	cd pthreadpool; export CC; export CFLAGS; export LDFLAGS; sh -c "CFLAGS='${CFLAGS}' LDFLAGS='${LDFLAGS}' make -j4 ThreadPool.o"; cd ..
+	${MAKE} -C pthreadpool ThreadPool.o
 
 EagleTable.o : EagleTable.c HashMap.c HashMap.h EagleSchema.h ${ALL_HEADERS}
 	${CC} ${CFLAGS} -c EagleTable.c -o EagleTable.o
