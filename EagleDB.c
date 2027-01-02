@@ -4538,20 +4538,13 @@ static EagleSearchResult *_eagledb_calculate_multi_aggregate_results(EagleQueryC
     {
         EagleQueryComponent *thisComponent = & EAGLE_QUERY_COMPONENT_LIST_ITEM( selectComponents, selectFieldNum);
 
-        EagleQueryComponent_Field_AggregateType componentType;
+        EagleQueryComponent_Field_AggregateType aggregateType;
 
-        if ( thisComponent->componentType == EAGLE_QUERY_COMPONENT_TYPE_CALCULATION )
-        {
-            componentType = thisComponent->asCalculation.aggregateType;
-        }
-        else
-        {
-            componentType = thisComponent->asFieldHashed.aggregateType;
-        }
+        aggregateType = thisComponent->aggregateType;
 
-        switch( componentType )
+        switch( aggregateType )
         {
-            case EAGLE_QUERY_COMPONENT_FIELD_NORMAL:
+            case EAGLE_QUERY_COMPONENT_AGGREGATE_NORMAL:
             {
                 //sqlite3 bare field in aggregates
 
@@ -4561,7 +4554,7 @@ static EagleSearchResult *_eagledb_calculate_multi_aggregate_results(EagleQueryC
                 break;
             }
 
-            case EAGLE_QUERY_COMPONENT_FIELD_COUNT:
+            case EAGLE_QUERY_COMPONENT_AGGREGATE_COUNT:
             {
 
                 uint64_t *countDataPtr = (uint64_t *)aggregateDataBlock;
@@ -4591,7 +4584,7 @@ static EagleSearchResult *_eagledb_calculate_multi_aggregate_results(EagleQueryC
                 break;
             }
 
-            case EAGLE_QUERY_COMPONENT_FIELD_SUM:
+            case EAGLE_QUERY_COMPONENT_AGGREGATE_SUM:
             {
 
                 switch ( storedFieldTypes [ selectFieldNum ] )
@@ -4728,7 +4721,7 @@ static EagleSearchResult *_eagledb_calculate_multi_aggregate_results(EagleQueryC
 
             } // case SUM AGGREGATE
 
-            case EAGLE_QUERY_COMPONENT_FIELD_MAX:
+            case EAGLE_QUERY_COMPONENT_AGGREGATE_MAX:
             {
 
                 if ( unlikely(hasData == false ) )
@@ -4774,7 +4767,7 @@ static EagleSearchResult *_eagledb_calculate_multi_aggregate_results(EagleQueryC
 
             }
 
-            case EAGLE_QUERY_COMPONENT_FIELD_MIN:
+            case EAGLE_QUERY_COMPONENT_AGGREGATE_MIN:
             {
 
                 if ( unlikely(hasData == false ) )
@@ -4818,7 +4811,7 @@ static EagleSearchResult *_eagledb_calculate_multi_aggregate_results(EagleQueryC
                 resultRow[selectFieldNum] = hashed_sized_ptr_t_create( FAST_HASH_FUNC, minDataPtr, sizeof(int64_t));
                 break;
             }
-            case EAGLE_QUERY_COMPONENT_FIELD_AVG:
+            case EAGLE_QUERY_COMPONENT_AGGREGATE_AVG:
             {
 //                printf("On 7\n");
                 double *avgDataPtr = (double *)aggregateDataBlock;
@@ -4993,7 +4986,7 @@ static EagleSearchResult *_eagledb_calculate_multi_aggregate_results(EagleQueryC
 
             } // case aggregate type AVG
 
-        } // switch componentType
+        } // switch aggregateType
 
     } // foreach select components
 
@@ -6462,9 +6455,9 @@ EagleSearchResult *eagledb_search_with_filters(EagleDB *eagleDB, sized_ptr_t tab
 
                 EagleQueryComponent_Field_AggregateType aggregateType;
 
-                aggregateType = thisComponent->asCalculation.aggregateType;
+                aggregateType = thisComponent->aggregateType;
 
-                if ( aggregateType > EAGLE_QUERY_COMPONENT_FIELD_NORMAL )
+                if ( aggregateType > EAGLE_QUERY_COMPONENT_AGGREGATE_NORMAL )
                 {
 
                     numSelectAggregates += 1;
@@ -6482,11 +6475,16 @@ EagleSearchResult *eagledb_search_with_filters(EagleDB *eagleDB, sized_ptr_t tab
                 break;
         }
 
+        EagleQueryComponent_Field_AggregateType aggregateType;
+
+        aggregateType = thisComponent->aggregateType;
+
         // Process as a field
-        if ( thisComponent->asFieldHashed.aggregateType > EAGLE_QUERY_COMPONENT_FIELD_NORMAL )
+        if ( aggregateType > EAGLE_QUERY_COMPONENT_AGGREGATE_NORMAL )
             numSelectAggregates += 1;
 
         EagleQueryComponent_Field_Hashed hashedField;
+
 
         hashedField = thisComponent->asFieldHashed;
 
@@ -6494,7 +6492,7 @@ EagleSearchResult *eagledb_search_with_filters(EagleDB *eagleDB, sized_ptr_t tab
         thisTableNameHash = hashedField.tableNameFastHash;
 
 
-        if ( unlikely(hashedField.fieldNameFastHash == PRECALC_FAST_HASH_STAR && hashedField.aggregateType == EAGLE_QUERY_COMPONENT_FIELD_COUNT ) )
+        if ( unlikely(hashedField.fieldNameFastHash == PRECALC_FAST_HASH_STAR && aggregateType == EAGLE_QUERY_COMPONENT_AGGREGATE_COUNT ) )
         {
             hasCountStar = true; // Can we do this better?
             selectComponentFieldTypes[ i ] = EAGLE_SCHEMA_FIELD_TYPE_INTEGER_UNSIGNED;
@@ -6528,7 +6526,7 @@ EagleSearchResult *eagledb_search_with_filters(EagleDB *eagleDB, sized_ptr_t tab
                 storedFieldType = eagletable_schema_get_field_type( allTables[ tableIdx ], hashedField.fieldNameFastHash );
             }
 
-            if ( unlikely( storedFieldType == EAGLE_SCHEMA_FIELD_TYPE_BYTES && hashedField.aggregateType > EAGLE_QUERY_COMPONENT_FIELD_NORMAL ) )
+            if ( unlikely( storedFieldType == EAGLE_SCHEMA_FIELD_TYPE_BYTES && aggregateType > EAGLE_QUERY_COMPONENT_AGGREGATE_NORMAL ) )
             {
                 // If aggregate on a non-typed field, we assume float for avg otherwise signed int for all other aggregates
                 outputFieldType = EAGLE_SCHEMA_FIELD_TYPE_INTEGER_SIGNED;
@@ -6536,9 +6534,9 @@ EagleSearchResult *eagledb_search_with_filters(EagleDB *eagleDB, sized_ptr_t tab
             else
                 outputFieldType = storedFieldType;
 
-            if ( hashedField.aggregateType == EAGLE_QUERY_COMPONENT_FIELD_COUNT )
+            if ( aggregateType == EAGLE_QUERY_COMPONENT_AGGREGATE_COUNT )
                 outputFieldType = EAGLE_SCHEMA_FIELD_TYPE_INTEGER_UNSIGNED;
-            else if ( hashedField.aggregateType == EAGLE_QUERY_COMPONENT_FIELD_AVG )
+            else if ( aggregateType == EAGLE_QUERY_COMPONENT_AGGREGATE_AVG )
                 outputFieldType = EAGLE_SCHEMA_FIELD_TYPE_FLOAT;
 
             selectComponentFieldTypes[ i ] = outputFieldType;
@@ -6664,7 +6662,7 @@ EagleSearchResult *eagledb_search_with_filters(EagleDB *eagleDB, sized_ptr_t tab
                                         PT_STATSTR( "\" references a calculation.") );
                 goto _handle_component_error;
             }
-            if ( unlikely( matchedSelectComponentPtr->componentType == EAGLE_QUERY_COMPONENT_TYPE_FIELD_HASHED && matchedSelectComponentPtr->asFieldHashed.aggregateType > EAGLE_QUERY_COMPONENT_FIELD_NORMAL ) )
+            if ( unlikely( matchedSelectComponentPtr->componentType == EAGLE_QUERY_COMPONENT_TYPE_FIELD_HASHED && matchedSelectComponentPtr->aggregateType > EAGLE_QUERY_COMPONENT_AGGREGATE_NORMAL ) )
             {
                 pt_print_client_error( PT_STATSTR("Cannot run query: GROUP BY member \""), PT_SIZED_PTR(thisGroupByComponent->asFieldHashed.tableName), PT_STATSTR("."), PT_SIZED_PTR(thisGroupByComponent->asFieldHashed.fieldName),
                                         PT_STATSTR("\" references an aggregate.") );
@@ -6766,18 +6764,21 @@ EagleSearchResult *eagledb_search_with_filters(EagleDB *eagleDB, sized_ptr_t tab
                     if ( thisSelectComponent.componentType != EAGLE_QUERY_COMPONENT_TYPE_FIELD_HASHED )
                         continue;
 
-                    EagleQueryComponent_Field_Hashed thisFieldHashed;
-
-                    thisFieldHashed = thisSelectComponent.asFieldHashed;
-
-                    if ( thisFieldHashed.aggregateType == EAGLE_QUERY_COMPONENT_FIELD_COUNT ||
-                            thisFieldHashed.aggregateType == EAGLE_QUERY_COMPONENT_FIELD_SUM ||
-                            thisFieldHashed.aggregateType == EAGLE_QUERY_COMPONENT_FIELD_AVG )
+                    switch( thisSelectComponent.aggregateType )
                     {
-                        countPtr = & ((uint64_t*) searchResultBlock)[ selectComponentIdx];
-                        *countPtr = 0;
-                        firstRow[ selectComponentIdx ].ptr = countPtr;
-                        firstRow[ selectComponentIdx ].ptrSize = sizeof(uint64_t);
+                        case EAGLE_QUERY_COMPONENT_AGGREGATE_COUNT:
+                        case EAGLE_QUERY_COMPONENT_AGGREGATE_SUM:
+                        case EAGLE_QUERY_COMPONENT_AGGREGATE_AVG:
+                        {
+                            countPtr = & ((uint64_t*) searchResultBlock)[ selectComponentIdx];
+                            *countPtr = 0;
+                            firstRow[ selectComponentIdx ].ptr = countPtr;
+                            firstRow[ selectComponentIdx ].ptrSize = sizeof(uint64_t);
+                            break;
+                        }
+
+                        default:
+                            break;
                     }
                 }
 
@@ -7020,7 +7021,7 @@ EagleSearchResult *eagledb_search_with_filters(EagleDB *eagleDB, sized_ptr_t tab
                             break;
 
                         case EAGLE_QUERY_COMPONENT_TYPE_CONSTANT:
-                            aggregateTypes[i] = EAGLE_QUERY_COMPONENT_FIELD_NORMAL;
+                            aggregateTypes[i] = EAGLE_QUERY_COMPONENT_AGGREGATE_NORMAL;
                             break;
 
                         case EAGLE_QUERY_COMPONENT_TYPE_CALCULATION:
@@ -7035,7 +7036,7 @@ EagleSearchResult *eagledb_search_with_filters(EagleDB *eagleDB, sized_ptr_t tab
 
                 for ( size_t i = numSelectComponents; i < totalSelectComponents; i++ )
                 {
-                    aggregateTypes[i] = EAGLE_QUERY_COMPONENT_FIELD_NORMAL;
+                    aggregateTypes[i] = EAGLE_QUERY_COMPONENT_AGGREGATE_NORMAL;
                 }
 
                 if ( groupByComponents == NULL )

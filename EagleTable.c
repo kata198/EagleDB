@@ -3178,13 +3178,13 @@ EagleSearchResult *eagletable_load_aggregates_by_record_ids(EagleTable *table, c
 
                 switch ( thisAggregateType )
                 {
-                    case EAGLE_QUERY_COMPONENT_FIELD_COUNT:
+                    case EAGLE_QUERY_COMPONENT_AGGREGATE_COUNT:
                     {
                         *aggregateResultPtr += 1;
                         break;
                     }
 
-                    case EAGLE_QUERY_COMPONENT_FIELD_SUM:
+                    case EAGLE_QUERY_COMPONENT_AGGREGATE_SUM:
                     {
                         totalSums [ fetchFieldIdx ] += *matchedValuePtr;
                         break;
@@ -3192,7 +3192,7 @@ EagleSearchResult *eagletable_load_aggregates_by_record_ids(EagleTable *table, c
 
                     // TODO: If we capture min or max, we should take any NORMAL fields and overwrite them with this value
                     //         for SELECT name, MAX(id) from table; to resolve "name" as the name on the record containing the maximum id
-                    case EAGLE_QUERY_COMPONENT_FIELD_MIN:
+                    case EAGLE_QUERY_COMPONENT_AGGREGATE_MIN:
                     {
                         if ( !foundMin[ fetchFieldIdx ] || *matchedValuePtr < *aggregateResultPtr )
                         {
@@ -3201,7 +3201,7 @@ EagleSearchResult *eagletable_load_aggregates_by_record_ids(EagleTable *table, c
                         }
                         break;
                     }
-                    case EAGLE_QUERY_COMPONENT_FIELD_MAX:
+                    case EAGLE_QUERY_COMPONENT_AGGREGATE_MAX:
                     {
                         if ( !foundMax[ fetchFieldIdx ] || *matchedValuePtr > *aggregateResultPtr )
                         {
@@ -3211,7 +3211,7 @@ EagleSearchResult *eagletable_load_aggregates_by_record_ids(EagleTable *table, c
                         break;
                     }
 
-                    case EAGLE_QUERY_COMPONENT_FIELD_AVG:
+                    case EAGLE_QUERY_COMPONENT_AGGREGATE_AVG:
                     {
                        // printf("ON 2\n");
 
@@ -3242,13 +3242,13 @@ EagleSearchResult *eagletable_load_aggregates_by_record_ids(EagleTable *table, c
         uint32_t fieldFillIdx = fillTheseFieldIdxs[ fetchFieldIdx ];
 
         aggregateType = aggregateTypes[ fetchFieldIdx ];
-        if ( aggregateType == EAGLE_QUERY_COMPONENT_FIELD_COUNT && U64_LIST_ITEM( fastHashFieldNames, fetchFieldIdx ) == PRECALC_FAST_HASH_STAR )
+        if ( aggregateType == EAGLE_QUERY_COMPONENT_AGGREGATE_COUNT && U64_LIST_ITEM( fastHashFieldNames, fetchFieldIdx ) == PRECALC_FAST_HASH_STAR )
         {
             uint64_t *countStarPtr = (uint64_t *) aggregateRow[ fieldFillIdx ].ptr;
 
             *countStarPtr = numRecordIds;
         }
-        else if ( aggregateType == EAGLE_QUERY_COMPONENT_FIELD_AVG )
+        else if ( aggregateType == EAGLE_QUERY_COMPONENT_AGGREGATE_AVG )
         {
            // printf("ON 3\n");
             double *avgResultPtr = (double*) aggregateRow[ fieldFillIdx ].ptr;
@@ -3256,7 +3256,7 @@ EagleSearchResult *eagletable_load_aggregates_by_record_ids(EagleTable *table, c
             *avgResultPtr = totalSumsAsDouble[ fetchFieldIdx ] / numRecordIds;
 
         }
-        else if ( aggregateType == EAGLE_QUERY_COMPONENT_FIELD_SUM )
+        else if ( aggregateType == EAGLE_QUERY_COMPONENT_AGGREGATE_SUM )
         {
             int64_t *sumResultPtr = (int64_t*) aggregateRow[ fieldFillIdx ].ptr;
 
@@ -3430,8 +3430,8 @@ static _GroupRowData * _eagletable_update_or_create_grouprowdata_by_fields( Upda
 
             switch ( aggregateTypes[ fetchFieldIdx ] )
             {
-                case EAGLE_QUERY_COMPONENT_FIELD_MIN:
-                case EAGLE_QUERY_COMPONENT_FIELD_MAX:
+                case EAGLE_QUERY_COMPONENT_AGGREGATE_MIN:
+                case EAGLE_QUERY_COMPONENT_AGGREGATE_MAX:
                 {
 
                     if ( TABLE_RECORD_FIELD_IS_NULL ( matchedField ) )
@@ -3447,7 +3447,7 @@ static _GroupRowData * _eagletable_update_or_create_grouprowdata_by_fields( Upda
                     break;
                 }
 
-                case EAGLE_QUERY_COMPONENT_FIELD_COUNT:
+                case EAGLE_QUERY_COMPONENT_AGGREGATE_COUNT:
                 {
                     thisGroupDataValuePtr->hasValue = 1;
                     // if null, give a starting count of 0. Otherwise, 1.
@@ -3456,8 +3456,8 @@ static _GroupRowData * _eagletable_update_or_create_grouprowdata_by_fields( Upda
                     break;
                 }
 
-                case EAGLE_QUERY_COMPONENT_FIELD_SUM:
-                case EAGLE_QUERY_COMPONENT_FIELD_AVG:
+                case EAGLE_QUERY_COMPONENT_AGGREGATE_SUM:
+                case EAGLE_QUERY_COMPONENT_AGGREGATE_AVG:
                 {
                    // printf("ON 4\n");
                     double *doubleValuePtr = (double*) & thisGroupDataValuePtr->value;
@@ -3477,7 +3477,7 @@ static _GroupRowData * _eagletable_update_or_create_grouprowdata_by_fields( Upda
                     break;
                 }
 
-                case EAGLE_QUERY_COMPONENT_FIELD_NORMAL:
+                case EAGLE_QUERY_COMPONENT_AGGREGATE_NORMAL:
                 {
                     // We are filling in the group by key values into the record
                     uint32_t fieldFillIdx = fillTheseFieldIdxs[ fetchFieldIdx ];
@@ -3553,7 +3553,7 @@ static _GroupRowData * _eagletable_update_or_create_grouprowdata_by_fields( Upda
 
             switch ( aggregateTypes[ fetchFieldIdx ] )
             {
-                case EAGLE_QUERY_COMPONENT_FIELD_MIN:
+                case EAGLE_QUERY_COMPONENT_AGGREGATE_MIN:
                 {
                     if ( ! thisGroupDataValuePtr->hasValue )
                     {
@@ -3572,7 +3572,7 @@ static _GroupRowData * _eagletable_update_or_create_grouprowdata_by_fields( Upda
 
                 }
 
-                case EAGLE_QUERY_COMPONENT_FIELD_MAX:
+                case EAGLE_QUERY_COMPONENT_AGGREGATE_MAX:
                 {
                     if ( ! thisGroupDataValuePtr->hasValue )
                     {
@@ -3590,14 +3590,14 @@ static _GroupRowData * _eagletable_update_or_create_grouprowdata_by_fields( Upda
                     break;
 
                 }
-                case EAGLE_QUERY_COMPONENT_FIELD_COUNT:
+                case EAGLE_QUERY_COMPONENT_AGGREGATE_COUNT:
                 {
                     thisGroupDataValuePtr->value += 1;
 
                     break;
                 }
 
-                case EAGLE_QUERY_COMPONENT_FIELD_SUM:
+                case EAGLE_QUERY_COMPONENT_AGGREGATE_SUM:
                 {
 
                     thisGroupDataValuePtr->hasValue += 1;
@@ -3605,7 +3605,7 @@ static _GroupRowData * _eagletable_update_or_create_grouprowdata_by_fields( Upda
 
                     break;
                 }
-                case EAGLE_QUERY_COMPONENT_FIELD_AVG:
+                case EAGLE_QUERY_COMPONENT_AGGREGATE_AVG:
                 {
                     //printf("On 5\n");
                     double *valueAsDoublePtr;
@@ -3617,7 +3617,7 @@ static _GroupRowData * _eagletable_update_or_create_grouprowdata_by_fields( Upda
 
                     break;
                 }
-                case EAGLE_QUERY_COMPONENT_FIELD_NORMAL: // disregard non-aggregate fields, already set
+                case EAGLE_QUERY_COMPONENT_AGGREGATE_NORMAL: // disregard non-aggregate fields, already set
                     break;
 
                 default:
@@ -3747,7 +3747,7 @@ EagleSearchResult *eagletable_load_aggregates_and_groups_by_record_ids(EagleTabl
 
             switch ( aggregateType )
             {
-                case EAGLE_QUERY_COMPONENT_FIELD_COUNT:
+                case EAGLE_QUERY_COMPONENT_AGGREGATE_COUNT:
                 {
                     if ( U64_LIST_ITEM( fastHashFieldNames, fetchFieldIdx ) == PRECALC_FAST_HASH_STAR )
                     {
@@ -3760,8 +3760,8 @@ EagleSearchResult *eagletable_load_aggregates_and_groups_by_record_ids(EagleTabl
 
 
                 }
-                case EAGLE_QUERY_COMPONENT_FIELD_MIN:
-                case EAGLE_QUERY_COMPONENT_FIELD_MAX:
+                case EAGLE_QUERY_COMPONENT_AGGREGATE_MIN:
+                case EAGLE_QUERY_COMPONENT_AGGREGATE_MAX:
                 {
 
                     if ( likely( thisGroupRowData->values[ fetchFieldIdx ].hasValue ) )
@@ -3773,7 +3773,7 @@ EagleSearchResult *eagletable_load_aggregates_and_groups_by_record_ids(EagleTabl
                     break;
                 }
 
-                case EAGLE_QUERY_COMPONENT_FIELD_SUM:
+                case EAGLE_QUERY_COMPONENT_AGGREGATE_SUM:
                 {
                     TABLE_RECORD_FIELD_VALUE_SIZE( thisResultRow[ fieldFillIdx ] ) = sizeof(int64_t);
                     TABLE_RECORD_FIELD_VALUE( thisResultRow[ fieldFillIdx ] ) = & thisGroupRowData->values[ fetchFieldIdx ].value;
@@ -3781,7 +3781,7 @@ EagleSearchResult *eagletable_load_aggregates_and_groups_by_record_ids(EagleTabl
                     break;
                 }
 
-                case EAGLE_QUERY_COMPONENT_FIELD_AVG:
+                case EAGLE_QUERY_COMPONENT_AGGREGATE_AVG:
                 {
                    // printf("ON 1\n");
                     size_t numWithValue = thisGroupRowData->values[ fetchFieldIdx ].hasValue;
@@ -3802,7 +3802,7 @@ EagleSearchResult *eagletable_load_aggregates_and_groups_by_record_ids(EagleTabl
                     break;
                 }
 
-                case EAGLE_QUERY_COMPONENT_FIELD_NORMAL:
+                case EAGLE_QUERY_COMPONENT_AGGREGATE_NORMAL:
                 {
                     // Already handled
                     break;

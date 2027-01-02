@@ -172,7 +172,7 @@ EagleQueryComponent eagle_query_component_field_hashed_create(uint64_t tableName
 
     ret.componentType = EAGLE_QUERY_COMPONENT_TYPE_FIELD_HASHED;
 
-    ret.asFieldHashed.aggregateType = aggregateType;
+    ret.aggregateType = aggregateType;
 
     ret.asFieldHashed.tableNameFastHash = tableNameFastHash;
     ret.asFieldHashed.fieldNameFastHash = fieldNameFastHash;
@@ -186,8 +186,9 @@ EagleQueryComponent eagle_query_component_field_hashed_create_full(sized_ptr_t t
     EagleQueryComponent ret;
 
     ret.componentType = EAGLE_QUERY_COMPONENT_TYPE_FIELD_HASHED;
+    ret.aggregateType = aggregateType;
 
-    ret.asFieldHashed = (EagleQueryComponent_Field_Hashed) { .aggregateType = aggregateType, .tableName=tableName, .tableNameFastHash=tableNameFastHash, .fieldName=fieldName, .fieldNameFastHash=fieldNameFastHash, .useTableFastHash=useTableFastHash };
+    ret.asFieldHashed = (EagleQueryComponent_Field_Hashed) { .tableName=tableName, .tableNameFastHash=tableNameFastHash, .fieldName=fieldName, .fieldNameFastHash=fieldNameFastHash, .useTableFastHash=useTableFastHash };
 
     return ret;
 }
@@ -197,6 +198,7 @@ EagleQueryComponent eagle_query_component_field_hashed_create_from_sptrs_with_us
     EagleQueryComponent ret;
 
     ret.componentType = EAGLE_QUERY_COMPONENT_TYPE_FIELD_HASHED;
+    ret.aggregateType = aggregateType;
 
     uint64_t tableNameFastHash;
     uint64_t fieldNameFastHash;
@@ -211,7 +213,8 @@ EagleQueryComponent eagle_query_component_field_hashed_create_from_sptrs_with_us
 
     useTableFastHash = SIZED_PTR_IS_NULL(useTableName) ? tableNameFastHash : FAST_HASH_FUNC_SPTR(useTableName);
 
-    ret.asFieldHashed = (EagleQueryComponent_Field_Hashed) { .aggregateType = aggregateType, .tableName=tableName, .fieldName=fieldName,
+
+    ret.asFieldHashed = (EagleQueryComponent_Field_Hashed) { .tableName=tableName, .fieldName=fieldName,
                                                                .tableNameFastHash = tableNameFastHash,   .fieldNameFastHash = fieldNameFastHash,  .useTableFastHash = useTableFastHash
     };
 
@@ -223,6 +226,7 @@ EagleQueryComponent eagle_query_component_field_hashed_create_from_sptrs(sized_p
     EagleQueryComponent ret;
 
     ret.componentType = EAGLE_QUERY_COMPONENT_TYPE_FIELD_HASHED;
+    ret.aggregateType = aggregateType;
 
     uint64_t tableNameFastHash;
     uint64_t fieldNameFastHash;
@@ -237,7 +241,7 @@ EagleQueryComponent eagle_query_component_field_hashed_create_from_sptrs(sized_p
 
     useTableFastHash = 0;
 
-    ret.asFieldHashed = (EagleQueryComponent_Field_Hashed) { .aggregateType = aggregateType, .tableName=tableName, .fieldName=fieldName,
+    ret.asFieldHashed = (EagleQueryComponent_Field_Hashed) { .tableName=tableName, .fieldName=fieldName,
                                                                .tableNameFastHash = tableNameFastHash,   .fieldNameFastHash = fieldNameFastHash,  .useTableFastHash = useTableFastHash
     };
 
@@ -269,9 +273,9 @@ EagleQueryComponent eagle_query_component_calculation_create( sized_ptr_t calcSt
     EagleQueryComponent ret;
 
     ret.componentType = EAGLE_QUERY_COMPONENT_TYPE_CALCULATION;
+    ret.aggregateType = aggregateType;
 
     ret.asCalculation.calcStr = calcStr;
-    ret.asCalculation.aggregateType = aggregateType;
 
     ret.asCalculation.numReferencedFields = 0;
     ret.asCalculation.referencedFields = NULL;

@@ -117,7 +117,7 @@ SPDX-License-Identifier: GPL-2.0-only
 
 #define TEST_DB_RELOAD 1
 
-#define LOAD_DONT_GENERATE 1
+//#define LOAD_DONT_GENERATE 1
 
 //#define CHECK_BUCKET_BALANCE 1
 
@@ -278,7 +278,7 @@ void *worker_search(void *args)
           static sized_ptr_t nameIn[] = { (sized_ptr_t) { .ptrSize=3, .ptr="Tim" } , (sized_ptr_t) { .ptrSize=5, .ptr="Steve" } };
 
           nameFilter = eaglefilter_comparison_create( EAGLEFILTER_COMPARISON_OPERATION_IN,
-                          eagle_query_component_field_create( swArgs.tableName, sized_ptr_t_create("name", 4), EAGLE_QUERY_COMPONENT_FIELD_NORMAL ),
+                          eagle_query_component_field_create( swArgs.tableName, sized_ptr_t_create("name", 4), EAGLE_QUERY_COMPONENT_AGGREGATE_NORMAL ),
                           eagle_query_component_constant_list_create( 2, nameIn )
           );
         #else
@@ -290,7 +290,7 @@ void *worker_search(void *args)
           };
 
           nameFilter = eaglefilter_comparison_create( EAGLEFILTER_COMPARISON_OPERATION_IN,
-                          eagle_query_component_field_hashed_create_from_sptrs( swArgs.tableName, sized_ptr_t_create("age", 3), EAGLE_QUERY_COMPONENT_FIELD_NORMAL ),
+                          eagle_query_component_field_hashed_create_from_sptrs( swArgs.tableName, sized_ptr_t_create("age", 3), EAGLE_QUERY_COMPONENT_AGGREGATE_NORMAL ),
                           eagle_query_component_constant_list_create( 3, ageIn )
           );
 
@@ -300,7 +300,7 @@ void *worker_search(void *args)
         // normal filter
 
       nameFilter = eaglefilter_comparison_create(EAGLEFILTER_COMPARISON_OPERATION_EQUALS,
-                      eagle_query_component_field_hashed_create_from_sptrs( swArgs.tableName, sized_ptr_t_create("name", 4), EAGLE_QUERY_COMPONENT_FIELD_NORMAL ),
+                      eagle_query_component_field_hashed_create_from_sptrs( swArgs.tableName, sized_ptr_t_create("name", 4), EAGLE_QUERY_COMPONENT_AGGREGATE_NORMAL ),
                       eagle_query_component_constant_create( sized_ptr_t_create("Tim", 3), EAGLE_SCHEMA_FIELD_TYPE_BYTES )
       );
       #endif
@@ -309,14 +309,14 @@ void *worker_search(void *args)
 
     // LIKE / NOT LIKE
       nameFilter = eaglefilter_comparison_create(EAGLEFILTER_COMPARISON_OPERATION_NOTLIKE,
-                      eagle_query_component_field_create( swArgs.tableName, sized_ptr_t_create("name", 4), EAGLE_QUERY_COMPONENT_FIELD_NORMAL ),
+                      eagle_query_component_field_create( swArgs.tableName, sized_ptr_t_create("name", 4), EAGLE_QUERY_COMPONENT_AGGREGATE_NORMAL ),
                       eagle_query_component_constant_create( sized_ptr_t_create("Bill%", 5), EAGLE_SCHEMA_FIELD_TYPE_BYTES )
       );
 
     #endif
 
 /*    ageFilter  = eaglefilter_comparison_create(EAGLEFILTER_COMPARISON_OPERATION_LTE,
-                    eagle_query_component_field_create( swArgs.tableName, sized_ptr_t_create("age", 3), EAGLE_QUERY_COMPONENT_FIELD_NORMAL),
+                    eagle_query_component_field_create( swArgs.tableName, sized_ptr_t_create("age", 3), EAGLE_QUERY_COMPONENT_AGGREGATE_NORMAL),
                     eagle_query_component_constant_create( sized_ptr_t_create(&findAge, sizeof(uint64_t) ) )
     );
 */
@@ -340,7 +340,7 @@ void *worker_search(void *args)
         bool sortDescending = false;
     //    bool sortDescending = true;
 
-//        sortByField = eagle_sort_by_field_create( agle_query_component_field_create(swArgs.tableName, sized_ptr_t_create("name", 4), EAGLE_QUERY_COMPONENT_FIELD_NORMAL).asField, sortDescending);
+//        sortByField = eagle_sort_by_field_create( agle_query_component_field_create(swArgs.tableName, sized_ptr_t_create("name", 4), EAGLE_QUERY_COMPONENT_AGGREGATE_NORMAL).asField, sortDescending);
 
         // TODO: Convert this to properly save hashes
 
@@ -349,7 +349,7 @@ void *worker_search(void *args)
         sortByFieldData[0] = eagle_sort_by_field_create_from_hashed_field( eagle_query_component_field_hashed_create_full(swArgs.tableName, PRECALC_FAST_HASH_CONST_USERS,
                                     sized_ptr_t_create("age", 3), PRECALC_FAST_HASH_CONST_AGE,
                                     PRECALC_FAST_HASH_CONST_USERS, // useTableNAmeHash
-                                    EAGLE_QUERY_COMPONENT_FIELD_NORMAL).asFieldHashed, sortDescending);
+                                    EAGLE_QUERY_COMPONENT_AGGREGATE_NORMAL).asFieldHashed, sortDescending);
 
         *sortByFieldsPtr = eagle_sort_by_field_list_create( 1, sortByFieldData );
     }
@@ -368,20 +368,20 @@ void *worker_search(void *args)
         if ( i != 1 )
         {
             selectComponents[i] = eagle_query_component_field_hashed_create( swArgs.tableNameFastHash, U64_LIST_ITEM( fieldNameFastHashes, i), swArgs.tableNameFastHash,
-                EAGLE_QUERY_COMPONENT_FIELD_NORMAL
+                EAGLE_QUERY_COMPONENT_AGGREGATE_NORMAL
             );
         }
         else
         {
-            selectComponents[i] = eagle_query_component_field_hashed_create( swArgs.tableNameFastHash, PRECALC_FAST_HASH_STAR, swArgs.tableNameFastHash, EAGLE_QUERY_COMPONENT_FIELD_COUNT);
-            //selectComponents[i] = eagle_query_component_field_hashed_create( swArgs.tableNameFastHash, U64_LIST_ITEM( fieldNameFastHashes, i), EAGLE_QUERY_COMPONENT_FIELD_AVG);
+            selectComponents[i] = eagle_query_component_field_hashed_create( swArgs.tableNameFastHash, PRECALC_FAST_HASH_STAR, swArgs.tableNameFastHash, EAGLE_QUERY_COMPONENT_AGGREGATE_COUNT);
+            //selectComponents[i] = eagle_query_component_field_hashed_create( swArgs.tableNameFastHash, U64_LIST_ITEM( fieldNameFastHashes, i), EAGLE_QUERY_COMPONENT_AGGREGATE_AVG);
         }
     }
     #else
     for ( size_t i=0; i < numFields; i++ )
     {
         selectComponents[i] = eagle_query_component_field_hashed_create( swArgs.tableNameFastHash, U64_LIST_ITEM( fieldNameFastHashes, i),
-            swArgs.tableNameFastHash, EAGLE_QUERY_COMPONENT_FIELD_NORMAL
+            swArgs.tableNameFastHash, EAGLE_QUERY_COMPONENT_AGGREGATE_NORMAL
         );
     }
     #endif

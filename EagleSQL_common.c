@@ -474,7 +474,7 @@ static EagleQueryComponent parseQueryComponent(const char **cursor, sized_ptr_t 
                 goto __fail;
             }
 
-            fieldComponent = eagle_query_component_field_hashed_create_from_sptrs(part1, part2, EAGLE_QUERY_COMPONENT_FIELD_NORMAL);
+            fieldComponent = eagle_query_component_field_hashed_create_from_sptrs(part1, part2, EAGLE_QUERY_COMPONENT_AGGREGATE_NORMAL);
             /*
             *isSuccessPtr = true;
 
@@ -487,7 +487,7 @@ static EagleQueryComponent parseQueryComponent(const char **cursor, sized_ptr_t 
         {
             // Otherwise, null it and we will fill later.
 
-            fieldComponent = eagle_query_component_field_hashed_create_from_sptrs(defaultTableName, part1, EAGLE_QUERY_COMPONENT_FIELD_NORMAL);
+            fieldComponent = eagle_query_component_field_hashed_create_from_sptrs(defaultTableName, part1, EAGLE_QUERY_COMPONENT_AGGREGATE_NORMAL);
             /*
             *isSuccessPtr = true;
 
@@ -531,13 +531,13 @@ static EagleQueryComponent parseQueryComponent(const char **cursor, sized_ptr_t 
     // Otherwise, we have to apply an aggregate function
     EagleQueryComponent_Field_AggregateType aggregateType;
 
-    aggregateType = EAGLE_QUERY_COMPONENT_FIELD_NORMAL;
+    aggregateType = EAGLE_QUERY_COMPONENT_AGGREGATE_NORMAL;
 
     curCursor++;
 
     if ( strncasecmp(start, "COUNT", firstLen ) == 0 )
     {
-        aggregateType = EAGLE_QUERY_COMPONENT_FIELD_COUNT;
+        aggregateType = EAGLE_QUERY_COMPONENT_AGGREGATE_COUNT;
 
 #if 0
         if ( matchChar(&curCursor, '*') )
@@ -556,19 +556,19 @@ static EagleQueryComponent parseQueryComponent(const char **cursor, sized_ptr_t 
     }
     else if ( strncasecmp(start, "MIN", firstLen) == 0 )
     {
-        aggregateType = EAGLE_QUERY_COMPONENT_FIELD_MIN;
+        aggregateType = EAGLE_QUERY_COMPONENT_AGGREGATE_MIN;
     }
     else if ( strncasecmp(start, "MAX", firstLen) == 0 )
     {
-        aggregateType = EAGLE_QUERY_COMPONENT_FIELD_MAX;
+        aggregateType = EAGLE_QUERY_COMPONENT_AGGREGATE_MAX;
     }
     else if ( strncasecmp(start, "AVG", firstLen) == 0 )
     {
-        aggregateType = EAGLE_QUERY_COMPONENT_FIELD_AVG;
+        aggregateType = EAGLE_QUERY_COMPONENT_AGGREGATE_AVG;
     }
     else if ( strncasecmp(start, "SUM", firstLen) == 0 )
     {
-        aggregateType = EAGLE_QUERY_COMPONENT_FIELD_SUM;
+        aggregateType = EAGLE_QUERY_COMPONENT_AGGREGATE_SUM;
     }
     else
     {
@@ -654,7 +654,7 @@ static EagleQueryComponent parseQueryComponent(const char **cursor, sized_ptr_t 
 
             if ( didParseAsCalculation )
             {
-                calculationComponent.asCalculation.aggregateType = fieldComponent.asFieldHashed.aggregateType; // Copy the aggregate function off the first field
+                calculationComponent.aggregateType = fieldComponent.aggregateType; // Copy the aggregate function off the first field
 
                 if ( matchChar( &curCursor, ')' ) ) // check again that we closed the aggregate, otherwise we properly processed a calc but still invalid syntax
                 {
@@ -1065,7 +1065,7 @@ static int parse_calculation(const char **cursor, EagleQueryComponent originComp
     EagleQueryComponent calculationComponent;
 
 
-    calculationComponent = eagle_query_component_calculation_create( calcStr, EAGLE_QUERY_COMPONENT_FIELD_NORMAL );
+    calculationComponent = eagle_query_component_calculation_create( calcStr, EAGLE_QUERY_COMPONENT_AGGREGATE_NORMAL );
 
     calculationComponent.asCalculation.numReferencedFields = numReferencedFields;
 
@@ -1195,7 +1195,7 @@ static inline EagleFilter makeComparison(EagleFilter_Comparison_Operation_Type o
 
     EagleQueryComponent leftSide;
 
-    leftSide = eagle_query_component_field_hashed_create_from_sptrs( tableName, fieldName, EAGLE_QUERY_COMPONENT_FIELD_NORMAL);
+    leftSide = eagle_query_component_field_hashed_create_from_sptrs( tableName, fieldName, EAGLE_QUERY_COMPONENT_AGGREGATE_NORMAL);
 
     *outFoundTable = _populate_field_component_field_hashed_use_table( & leftSide.asFieldHashed, tableNameFastHashes, tableAliasFastHashes, numTables );
 
@@ -1550,7 +1550,7 @@ static EagleFilter* parse_where_expression(EagleDB *db, const char **cursor, siz
 
                     refedComponent = & selectComponentsList.components[ aliasedComponentIdx ];
 
-                    if ( unlikely(refedComponent->componentType != EAGLE_QUERY_COMPONENT_TYPE_FIELD_HASHED || refedComponent->asFieldHashed.aggregateType > EAGLE_QUERY_COMPONENT_FIELD_NORMAL) )
+                    if ( unlikely(refedComponent->componentType != EAGLE_QUERY_COMPONENT_TYPE_FIELD_HASHED || refedComponent->aggregateType > EAGLE_QUERY_COMPONENT_AGGREGATE_NORMAL) )
                     {
                         pt_print_client_error( PT_STATSTR("Parse Error: Invalid alias in WHERE filter: Must be an alias of a field. Aggregates/Calculations are not possible for WHERE, they go in HAVING.\n") );
                         goto _fail;
@@ -1684,7 +1684,7 @@ static EagleFilter* parse_where_expression(EagleDB *db, const char **cursor, siz
 
                         EagleQueryComponent thisComparisonHashedField;
 
-                        thisComparisonHashedField = eagle_query_component_field_hashed_create_from_sptrs(leftTableName, fieldName, EAGLE_QUERY_COMPONENT_FIELD_NORMAL);
+                        thisComparisonHashedField = eagle_query_component_field_hashed_create_from_sptrs(leftTableName, fieldName, EAGLE_QUERY_COMPONENT_AGGREGATE_NORMAL);
 
                         foundTable = _populate_field_component_field_hashed_use_table( & thisComparisonHashedField.asFieldHashed, tableNameFastHashes, tableAliasFastHashes, numTables );
 
@@ -1739,7 +1739,7 @@ static EagleFilter* parse_where_expression(EagleDB *db, const char **cursor, siz
 
                         EagleQueryComponent thisComparisonHashedField;
 
-                        thisComparisonHashedField = eagle_query_component_field_hashed_create_from_sptrs(leftTableName, fieldName, EAGLE_QUERY_COMPONENT_FIELD_NORMAL);
+                        thisComparisonHashedField = eagle_query_component_field_hashed_create_from_sptrs(leftTableName, fieldName, EAGLE_QUERY_COMPONENT_AGGREGATE_NORMAL);
                         foundTable = _populate_field_component_field_hashed_use_table( & thisComparisonHashedField.asFieldHashed, tableNameFastHashes, tableAliasFastHashes, numTables );
 
                         thisFilter = eaglefilter_comparison_create( op,
@@ -1842,7 +1842,7 @@ static EagleFilter* parse_where_expression(EagleDB *db, const char **cursor, siz
 
                     EagleQueryComponent thisComparisonHashedField;
 
-                    thisComparisonHashedField = eagle_query_component_field_hashed_create_from_sptrs(leftTableName, fieldName, EAGLE_QUERY_COMPONENT_FIELD_NORMAL);
+                    thisComparisonHashedField = eagle_query_component_field_hashed_create_from_sptrs(leftTableName, fieldName, EAGLE_QUERY_COMPONENT_AGGREGATE_NORMAL);
                     foundTable = _populate_field_component_field_hashed_use_table( & thisComparisonHashedField.asFieldHashed , tableNameFastHashes, tableAliasFastHashes, numTables );
 
                     thisFilter = eaglefilter_comparison_create( op,
@@ -1950,13 +1950,13 @@ static EagleFilter* parse_where_expression(EagleDB *db, const char **cursor, siz
                     EagleQueryComponent thisComparisonHashedFieldLeft;
                     EagleQueryComponent thisComparisonHashedFieldRight;
 
-                    thisComparisonHashedFieldLeft = eagle_query_component_field_hashed_create_from_sptrs(leftTableName, fieldName, EAGLE_QUERY_COMPONENT_FIELD_NORMAL);
+                    thisComparisonHashedFieldLeft = eagle_query_component_field_hashed_create_from_sptrs(leftTableName, fieldName, EAGLE_QUERY_COMPONENT_AGGREGATE_NORMAL);
                     foundTable = _populate_field_component_field_hashed_use_table( & thisComparisonHashedFieldLeft.asFieldHashed, tableNameFastHashes, tableAliasFastHashes, numTables );
 
                     if ( unlikely( ! foundTable ) )
                         goto _fail;
 
-                    thisComparisonHashedFieldRight = eagle_query_component_field_hashed_create_from_sptrs(rightTableName, rightFieldName, EAGLE_QUERY_COMPONENT_FIELD_NORMAL);
+                    thisComparisonHashedFieldRight = eagle_query_component_field_hashed_create_from_sptrs(rightTableName, rightFieldName, EAGLE_QUERY_COMPONENT_AGGREGATE_NORMAL);
                     foundTable = _populate_field_component_field_hashed_use_table( & thisComparisonHashedFieldRight.asFieldHashed, tableNameFastHashes, tableAliasFastHashes, numTables );
 
 

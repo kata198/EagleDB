@@ -41,19 +41,19 @@ typedef enum
     EAGLE_QUERY_COMPONENT_TYPE_FIELD_HASHED   =   2,
     EAGLE_QUERY_COMPONENT_TYPE_CONSTANT_LIST  =   4,
     EAGLE_QUERY_COMPONENT_TYPE_CALCULATION    =   8,
-
     EAGLE_QUERY_COMPONENT_TYPE_CONSTANT_HASHED = 16
+
 }EagleQueryComponent_Type;
 
 
 typedef enum
 {
-    EAGLE_QUERY_COMPONENT_FIELD_NORMAL =       0,
-    EAGLE_QUERY_COMPONENT_FIELD_COUNT  =       1,
-    EAGLE_QUERY_COMPONENT_FIELD_SUM    =       2,
-    EAGLE_QUERY_COMPONENT_FIELD_MAX    =       4,
-    EAGLE_QUERY_COMPONENT_FIELD_MIN    =       8,
-    EAGLE_QUERY_COMPONENT_FIELD_AVG    =       16
+    EAGLE_QUERY_COMPONENT_AGGREGATE_NORMAL =       0,
+    EAGLE_QUERY_COMPONENT_AGGREGATE_COUNT  =       1,
+    EAGLE_QUERY_COMPONENT_AGGREGATE_SUM    =       2,
+    EAGLE_QUERY_COMPONENT_AGGREGATE_MAX    =       4,
+    EAGLE_QUERY_COMPONENT_AGGREGATE_MIN    =       8,
+    EAGLE_QUERY_COMPONENT_AGGREGATE_AVG    =       16
 
 } EagleQueryComponent_Field_AggregateType;
 
@@ -65,8 +65,6 @@ typedef struct
 
     uint64_t  fieldNameFastHash;
     uint64_t  tableNameFastHash; // Could be alias, could be real table name
-
-    EagleQueryComponent_Field_AggregateType aggregateType;
 
     // TODO: These can be made into pointers to save space, they are mostly only used in error conditions
     sized_ptr_t tableName;
@@ -117,6 +115,8 @@ typedef struct
 typedef struct
 {
     EagleQueryComponent_Type componentType;
+    EagleQueryComponent_Field_AggregateType aggregateType;
+
 
     union {
 //        EagleQueryComponent_Field asField;
