@@ -54,10 +54,6 @@ ALL_HEADERS=HashMap.h EagleTable.h EagleDB.h EagleDump.h eagle_hash.h EagleSet.h
 INCLUDED_FOREIGN_DEPS=xxhash jemalloc pthreadpool
 
 
-all: ensure_cflags_match
-	${MAKE} ${STATIC_LIBS}
-	${MAKE} ${ALL_TEST_EXECUTABLE} ${ALL_CLIENT_EXECUTABLE} ${ALL_SERVER_EXECUTABLE}
-
 # gcc produces a faster executable in my testing
 CC?=gcc
 #CC?=clang
@@ -76,12 +72,12 @@ LDFLAGS?=
 #CFLAGS+=-O1 -ggdb3 -DALLOC_SLOW=1 -fsanitize=address,undefined,bounds -march=x86-64-v3 -fno-inline -fno-unroll-loops -fno-vectorize -fno-strict-aliasing -fwrapv
 
 #CFLAGS+=-O2 -ggdb3 -march=native
-#CFLAGS+=-O3 -ggdb3 -march=native
+CFLAGS+=-O3 -ggdb3 -march=native
 
 
 # Minimum good support is x86-64-v3
 #CFLAGS+=-O3 -s -march=x86-64-v3
-CFLAGS+=-O3 -s -march=native
+#CFLAGS+=-O3 -s -march=native
 
 
 #CFLAGS+=-O3 -ggdb3 -march=native -ffunction-sections -Wl,--gc-sections
@@ -122,14 +118,24 @@ ifneq ($(filter -DALLOC_SLOW%,${CFLAGS}),)
   STATIC_LIBS:=$(filter-out %libjemalloc.a,${STATIC_LIBS})
 endif
 
+all: ensure_cflags_match
+	${MAKE} ${STATIC_LIBS}
+	${MAKE} ${ALL_TEST_EXECUTABLE} ${ALL_CLIENT_EXECUTABLE} ${ALL_SERVER_EXECUTABLE}
+	echo "${CFLAGS}_${CC}_${LDFLAGS}" > .last_used_cflags;
+
+all_for_rebuild:
+	${MAKE} ${STATIC_LIBS}
+	${MAKE} ${ALL_TEST_EXECUTABLE} ${ALL_CLIENT_EXECUTABLE} ${ALL_SERVER_EXECUTABLE}
+	echo "${CFLAGS}_${CC}_${LDFLAGS}" > .last_used_cflags;
+
 
 
 ensure_cflags_match:
 	touch ./.last_used_cflags;
-	@if [ "x$$(cat .last_used_cflags)" != "x${CFLAGS}" ]; then \
+	@if [ "x$$(cat .last_used_cflags)" != "x${CFLAGS}_${CC}_${LDFLAGS}" ]; then \
 		${MAKE} clean; \
-		${MAKE} -C xxhash clean; \
-		echo "${CFLAGS}" > .last_used_cflags; \
+		[ -d 'xxhash' ] && ${MAKE} -C xxhash clean; \
+		echo "${CFLAGS}_${CC}_${LDFLAGS}" > .last_used_cflags; \
 	fi
 
 
@@ -331,12 +337,12 @@ install: all
 .PHONY: remake
 remake:
 	${MAKE} clean
-	${MAKE} all
+	${MAKE} all_for_rebuild
 
 .PHONY: fullremake
 fullremake:
 	${MAKE} cleanall
-	${MAKE} all
+	${MAKE} all_for_rebuild
 
 allobjects: ${ALL_OBJECTS}
 
